@@ -46,39 +46,65 @@ jobs:
             exit 1
           fi
 
-          ENDPOINT="https://decajob.com/api/cron/daily-digest"
-          PARAMS=()
+          BASE_ENDPOINT="https://decajob.com/api/cron/daily-digest"
+          OFFSET=0
+          LIMIT=10
+          BATCH_NUM=1
+          HAS_MORE="true"
 
-          if [ "${{ inputs.force }}" = "true" ]; then
-            PARAMS+=("force=true")
-          fi
+          while [ "$HAS_MORE" = "true" ]; do
+            echo "-------------------------------------------------------"
+            echo " Dispatching Batch #$BATCH_NUM (offset: $OFFSET, limit: $LIMIT)"
+            echo "-------------------------------------------------------"
 
-          if [ -n "${{ inputs.test_email }}" ]; then
-            PARAMS+=("test_email=${{ inputs.test_email }}")
-          fi
+            PARAMS=("offset=$OFFSET" "limit=$LIMIT")
 
-          if [ ${#PARAMS[@]} -gt 0 ]; then
+            if [ "${{ inputs.force }}" = "true" ]; then
+              PARAMS+=("force=true")
+            fi
+
+            if [ -n "${{ inputs.test_email }}" ]; then
+              PARAMS+=("test_email=${{ inputs.test_email }}")
+            fi
+
             QUERY_STRING=$(IFS='&'; echo "${PARAMS[*]}")
-            ENDPOINT="${ENDPOINT}?${QUERY_STRING}"
-          fi
+            TARGET_URL="${BASE_ENDPOINT}?${QUERY_STRING}"
+            echo "Target URL: $TARGET_URL"
 
-          echo "Target URL: $ENDPOINT"
+            RESPONSE=$(curl -s -S -w "\nHTTP_STATUS:%{http_code}" \
+              --retry 3 \
+              --retry-delay 5 \
+              --retry-all-errors \
+              --max-time 60 \
+              -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
+              "$TARGET_URL" || true)
 
-          RESPONSE=$(curl -s -S -w "\nHTTP_STATUS:%{http_code}" \
-            --max-time 60 \
-            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
-            "$ENDPOINT" || true)
+            HTTP_STATUS=$(echo "$RESPONSE" | grep "HTTP_STATUS" | cut -d':' -f2)
+            BODY=$(echo "$RESPONSE" | grep -v "HTTP_STATUS")
 
-          HTTP_STATUS=$(echo "$RESPONSE" | grep "HTTP_STATUS" | cut -d':' -f2)
-          BODY=$(echo "$RESPONSE" | grep -v "HTTP_STATUS")
+            echo "HTTP Status Code: $HTTP_STATUS"
+            echo "Response Body:"
+            echo "$BODY"
 
-          echo "HTTP Status Code: $HTTP_STATUS"
-          echo "Response Body:"
-          echo "$BODY"
+            if [ "$HTTP_STATUS" -ne 200 ]; then
+              echo "ERROR: Daily digest batch #$BATCH_NUM failed with status code $HTTP_STATUS."
+              exit 1
+            fi
 
-          if [ "$HTTP_STATUS" -eq 200 ]; then
-            echo "SUCCESS: Daily digest cron successfully triggered."
-          else
-            echo "ERROR: Daily digest endpoint failed with status code $HTTP_STATUS."
-            exit 1
-          fi
+            # Check if there are more candidate batches to process
+            HAS_MORE=$(echo "$BODY" | grep -o '"hasMore":[^,}]*' | cut -d':' -f2 | tr -d ' ' || echo "false")
+            NEXT_OFFSET=$(echo "$BODY" | grep -o '"nextOffset":[^,}]*' | cut -d':' -f2 | tr -d ' ' || echo "null")
+
+            if [ "$HAS_MORE" = "true" ] && [ "$NEXT_OFFSET" != "null" ] && [ -n "$NEXT_OFFSET" ]; then
+              OFFSET=$NEXT_OFFSET
+              BATCH_NUM=$((BATCH_NUM + 1))
+              echo "Waiting 2 seconds before dispatching next batch..."
+              sleep 2
+            else
+              HAS_MORE="false"
+            fi
+          done
+
+          echo "======================================================="
+          echo "SUCCESS: All daily digest batches completed successfully."
+          echo "======================================================="

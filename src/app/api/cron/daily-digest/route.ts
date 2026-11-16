@@ -5,7 +5,7 @@ import {
   fetchEligibleJobs,
   type JobListingFull,
 } from "@/inngest/functions/helpers/send-candidate-digest";
-import { fetchAllExternalJobs } from "@/lib/external-jobs";
+import { fetchFastCuratedJobs } from "@/lib/external-jobs";
 import { verifyAdmin } from "@/lib/admin";
 import { createClient } from "@supabase/supabase-js";
 
@@ -108,7 +108,7 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    // 2. Production Batch Digest Mode
+    // 2. Production Batch Digest Mode with Cloudflare-safe batching & pagination
     const force = request.nextUrl.searchParams.get("force") === "true";
     const candidates = await fetchActiveCandidates(!force);
 
@@ -120,7 +120,25 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    console.log(`[daily-digest] Starting sequential digest run for ${candidates.length} candidates...`);
+    const MAX_CANDIDATES_PER_INVOCATION = 10;
+    const offsetParam = parseInt(request.nextUrl.searchParams.get("offset") || "0", 10);
+    const offset = Number.isNaN(offsetParam) || offsetParam < 0 ? 0 : offsetParam;
+    const limitParam = parseInt(
+      request.nextUrl.searchParams.get("limit") || String(MAX_CANDIDATES_PER_INVOCATION),
+      10
+    );
+    const limit =
+      Number.isNaN(limitParam) || limitParam <= 0
+        ? MAX_CANDIDATES_PER_INVOCATION
+        : Math.min(limitParam, MAX_CANDIDATES_PER_INVOCATION);
+
+    const batch = candidates.slice(offset, offset + limit);
+    const hasMore = offset + batch.length < candidates.length;
+    const remaining = Math.max(0, candidates.length - (offset + batch.length));
+
+    console.log(
+      `[daily-digest] Starting Cloudflare-safe digest run for batch ${offset + 1}-${offset + batch.length} of ${candidates.length} candidates...`
+    );
 
     // Preload eligible database jobs once to avoid redundant queries across candidate batch
     let preloadedDbJobs: JobListingFull[] = [];
@@ -131,30 +149,13 @@ export async function GET(request: NextRequest) {
       console.warn("[daily-digest] Job preloading notice:", preloadErr.message);
     }
 
-    // Preload external jobs for unique target titles to minimize subrequests under Cloudflare limits
+    // Preload fast curated external jobs (Jobicy + Himalayas) in 2 lean subrequests (safe under Cloudflare 50 subrequest limit)
     let preloadedExternalJobs: JobListingFull[] = [];
     try {
-      const uniqueTitles = Array.from(
-        new Set(
-          candidates
-            .map((c) => (c.profile?.target_titles?.[0] || "").trim())
-            .filter(Boolean)
-        )
-      );
+      const primaryTitle = candidates[0]?.profile?.target_titles?.[0] || "developer";
+      const extJobs = await fetchFastCuratedJobs(primaryTitle);
 
-      const titlesToPreload = uniqueTitles.length > 0 ? uniqueTitles.slice(0, 3) : ["Developer"];
-      const extResults = await Promise.allSettled(
-        titlesToPreload.map((title) => fetchAllExternalJobs([title], [], "Remote"))
-      );
-
-      const combinedExtJobs: any[] = [];
-      for (const r of extResults) {
-        if (r.status === "fulfilled" && Array.isArray(r.value)) {
-          combinedExtJobs.push(...r.value);
-        }
-      }
-
-      preloadedExternalJobs = combinedExtJobs.map((ej) => ({
+      preloadedExternalJobs = extJobs.map((ej) => ({
         id: ej.id,
         title: ej.title,
         description: ej.description,
@@ -164,17 +165,17 @@ export async function GET(request: NextRequest) {
       }));
 
       console.log(
-        `[daily-digest] Preloaded ${preloadedExternalJobs.length} external jobs for batch titles: ${titlesToPreload.join(", ")}`
+        `[daily-digest] Preloaded ${preloadedExternalJobs.length} fast curated external jobs (Jobicy + Himalayas)`
       );
     } catch (extPreloadErr: any) {
       console.warn("[daily-digest] External jobs preloading notice:", extPreloadErr.message);
     }
 
-    // Process candidates sequentially with a pacing delay (600ms) to respect Resend's 2 req/sec rate limit
+    // Process candidates sequentially with a pacing delay (350ms) to respect Resend's 2 req/sec rate limit
     const results: Array<{ id: string; email: string; success: boolean; error?: string }> = [];
 
-    for (let i = 0; i < candidates.length; i++) {
-      const candidate = candidates[i];
+    for (let i = 0; i < batch.length; i++) {
+      const candidate = batch[i];
       try {
         const res = await sendDigestForCandidate(candidate, preloadedDbJobs, preloadedExternalJobs);
         results.push({
@@ -192,18 +193,24 @@ export async function GET(request: NextRequest) {
         });
       }
 
-      // Pacing delay between emails (except after the final candidate)
-      if (i < candidates.length - 1) {
-        await new Promise((resolve) => setTimeout(resolve, 600));
+      // Pacing delay between emails (except after the final candidate in this batch)
+      if (i < batch.length - 1) {
+        await new Promise((resolve) => setTimeout(resolve, 350));
       }
     }
 
     const successfulCount = results.filter((r) => r.success).length;
 
     return NextResponse.json({
-      message: `Processed digest generation for ${candidates.length} candidates.`,
-      triggered: candidates.length,
+      message: `Processed digest generation for ${batch.length} candidates (batch ${offset + 1}-${offset + batch.length} of ${candidates.length}).`,
+      triggered: batch.length,
       successCount: successfulCount,
+      totalInWindow: candidates.length,
+      offset,
+      limit,
+      hasMore,
+      remaining,
+      nextOffset: hasMore ? offset + batch.length : null,
       details: results,
     });
   } catch (error: any) {

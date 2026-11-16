@@ -29,10 +29,13 @@ export async function fetchArbeitnowJobs(query: string): Promise<ExternalJob[]> 
       params.append("search", query.trim());
     }
     const queryString = params.toString() ? `?${params.toString()}` : "";
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 3000);
     const response = await fetch(
       `https://www.arbeitnow.com/api/job-board-api${queryString}`,
-      { next: { revalidate: 3600 } }
+      { signal: controller.signal, next: { revalidate: 3600 } }
     );
+    clearTimeout(timeoutId);
 
     if (!response.ok) {
       console.error(`[Arbeitnow] API error: ${response.status}`);

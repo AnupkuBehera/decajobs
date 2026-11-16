@@ -180,4 +180,72 @@ describe("Daily Digest Cron API (GET /api/cron/daily-digest)", () => {
     expect(json.result.success).toBe(true);
     expect(sendDigestForCandidate).toHaveBeenCalledTimes(1);
   });
+  it("caps candidate batch at 10 and returns hasMore when candidates exceed limit", async () => {
+    process.env.CRON_SECRET = "test-secret-123";
+    const dummyCandidates = Array.from({ length: 15 }, (_, i) => ({
+      id: `cand-${i + 1}`,
+      email: `cand${i + 1}@example.com`,
+      preferred_delivery_time: "07:00",
+      timeZone: "Asia/Kolkata",
+      profile: {
+        target_titles: ["Software Engineer"],
+        skills: ["TypeScript"],
+        location: "India",
+      },
+    }));
+
+    (fetchActiveCandidates as any).mockResolvedValue(dummyCandidates);
+    (sendDigestForCandidate as any).mockResolvedValue({ success: true, jobsSent: 10 });
+
+    const req = new NextRequest("https://decajob.com/api/cron/daily-digest?force=true", {
+      headers: {
+        authorization: "Bearer test-secret-123",
+      },
+    });
+
+    const res = await GET(req);
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.triggered).toBe(10);
+    expect(json.totalInWindow).toBe(15);
+    expect(json.hasMore).toBe(true);
+    expect(json.remaining).toBe(5);
+    expect(json.nextOffset).toBe(10);
+    expect(sendDigestForCandidate).toHaveBeenCalledTimes(10);
+  });
+
+  it("handles pagination with offset and limit parameters", async () => {
+    process.env.CRON_SECRET = "test-secret-123";
+    const dummyCandidates = Array.from({ length: 15 }, (_, i) => ({
+      id: `cand-${i + 1}`,
+      email: `cand${i + 1}@example.com`,
+      preferred_delivery_time: "07:00",
+      timeZone: "Asia/Kolkata",
+      profile: {
+        target_titles: ["Software Engineer"],
+        skills: ["TypeScript"],
+        location: "India",
+      },
+    }));
+
+    (fetchActiveCandidates as any).mockResolvedValue(dummyCandidates);
+    (sendDigestForCandidate as any).mockResolvedValue({ success: true, jobsSent: 10 });
+
+    const req = new NextRequest("https://decajob.com/api/cron/daily-digest?force=true&offset=10&limit=5", {
+      headers: {
+        authorization: "Bearer test-secret-123",
+      },
+    });
+
+    const res = await GET(req);
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json.triggered).toBe(5);
+    expect(json.offset).toBe(10);
+    expect(json.limit).toBe(5);
+    expect(json.hasMore).toBe(false);
+    expect(json.remaining).toBe(0);
+    expect(json.nextOffset).toBeNull();
+    expect(sendDigestForCandidate).toHaveBeenCalledTimes(5);
+  });
 });

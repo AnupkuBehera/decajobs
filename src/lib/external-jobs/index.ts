@@ -149,3 +149,52 @@ export async function fetchAllExternalJobs(
 
   return uniqueJobs;
 }
+
+/**
+ * Fast, lightweight external job fetcher for serverless runtimes (Cloudflare Workers).
+ * Queries only lean, keyless JSON APIs (Jobicy + Himalayas) in 2 subrequests.
+ * Avoids heavy XML parsing and multi-board scrapers to strictly preserve CPU time and subrequest limits.
+ */
+export async function fetchFastCuratedJobs(query: string = "developer"): Promise<ExternalJob[]> {
+  const cleanQuery = (query || "developer").trim();
+  const cacheKey = `fast_${cleanQuery.toLowerCase()}`;
+  const cached = externalJobsCache.get(cacheKey);
+  if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
+    return cached.jobs;
+  }
+
+  const results = await Promise.allSettled([
+    fetchJobicyJobs(cleanQuery),
+    fetchHimalayasJobs(cleanQuery),
+  ]);
+
+  const allJobs: ExternalJob[] = [];
+  for (const res of results) {
+    if (res.status === "fulfilled" && Array.isArray(res.value)) {
+      allJobs.push(...res.value);
+    }
+  }
+
+  // Deduplicate by normalized title + company
+  const seen = new Set<string>();
+  const uniqueJobs: ExternalJob[] = [];
+
+  for (const job of allJobs) {
+    if (!job.title || !job.company) continue;
+    const cleanTitle = job.title.toLowerCase().replace(/[^a-z0-9]/g, "").trim();
+    const cleanCompany = job.company.toLowerCase().replace(/[^a-z0-9]/g, "").trim();
+    const key = `${cleanTitle}|${cleanCompany}`;
+
+    if (!seen.has(key)) {
+      seen.add(key);
+      uniqueJobs.push(job);
+    }
+  }
+
+  externalJobsCache.set(cacheKey, {
+    timestamp: Date.now(),
+    jobs: uniqueJobs,
+  });
+
+  return uniqueJobs;
+}

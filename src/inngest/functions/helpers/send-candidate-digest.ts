@@ -9,7 +9,7 @@ import {
   type JobListingWithDate,
 } from "./select-top-jobs";
 import { sendDigestEmail, type JobDigestItem } from "@/lib/resend/send";
-import { fetchAllExternalJobs } from "@/lib/external-jobs";
+import { fetchAllExternalJobs, fetchFastCuratedJobs } from "@/lib/external-jobs";
 import type { CandidateProfile } from "@/lib/matching/types";
 import type { ActiveCandidateWithProfile } from "./fetch-candidates";
 
@@ -85,18 +85,16 @@ export async function sendDigestForCandidate(
   const recentSet = new Set(recentlySentIds);
   const deduplicatedJobs = allJobs.filter((job) => !recentSet.has(job.id));
 
-  // 5. Use preloaded external jobs if provided, or fetch from external aggregators
+  // 5. Use preloaded external jobs if provided (even if empty), or fetch fast curated jobs
   let externalAsInternal: JobListingFull[] = [];
-  if (preloadedExternalJobs && preloadedExternalJobs.length > 0) {
+  if (preloadedExternalJobs !== undefined) {
     externalAsInternal = preloadedExternalJobs.filter((ej) => !recentSet.has(ej.id));
   } else {
     let externalJobs: any[] = [];
     try {
-      externalJobs = await fetchAllExternalJobs(
-        candidate.profile.target_titles,
-        candidate.profile.skills,
-        candidate.profile.location
-      );
+      // Single-candidate ad-hoc run: use fast curated keyless JSON jobs (Jobicy + Himalayas) in 2 subrequests
+      const primaryTitle = candidate.profile.target_titles[0] || "developer";
+      externalJobs = await fetchFastCuratedJobs(primaryTitle);
     } catch (extErr: any) {
       console.warn(
         `[send-candidate-digest] External jobs fetch warning for ${candidate.id}:`,
