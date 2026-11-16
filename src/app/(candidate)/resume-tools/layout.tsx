@@ -5,7 +5,7 @@ export const metadata: Metadata = {
   description:
     "Build, score, optimize, and generate cover letters for your resume using AI. Everything you need to land interviews.",
   alternates: {
-    canonical: "/resume-tools",
+    canonical: "/tools/resume-matcher",
   },
   robots: {
     index: false,

@@ -17,8 +17,6 @@ export default function robots(): MetadataRoute.Robots {
         disallow: [
           "/api/",
           "/auth/callback",
-          "/_next/static/media/",
-          "/*opengraph-image*",
         ],
       },
     ],

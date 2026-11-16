@@ -201,6 +201,95 @@ export function SiteFooter() {
           </div>
         </div>
 
+        {/* Popular Categories & City Hubs for SEO and Discovery */}
+        <div className="mt-10 border-t border-neutral-800 pt-8 space-y-6">
+          <div>
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-neutral-300">
+              Popular Job Categories
+            </h4>
+            <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-xs text-neutral-400">
+              <Link href="/jobs/category/software-engineering" className="hover:text-white transition-colors">
+                Software Engineering
+              </Link>
+              <span className="text-neutral-700">•</span>
+              <Link href="/jobs/category/data-analytics" className="hover:text-white transition-colors">
+                Data &amp; Analytics
+              </Link>
+              <span className="text-neutral-700">•</span>
+              <Link href="/jobs/category/devops-cloud" className="hover:text-white transition-colors">
+                DevOps &amp; Cloud
+              </Link>
+              <span className="text-neutral-700">•</span>
+              <Link href="/jobs/category/product-design" className="hover:text-white transition-colors">
+                Product &amp; Design
+              </Link>
+              <span className="text-neutral-700">•</span>
+              <Link href="/jobs/category/customer-support" className="hover:text-white transition-colors">
+                Customer Support
+              </Link>
+              <span className="text-neutral-700">•</span>
+              <Link href="/jobs/category/marketing-sales" className="hover:text-white transition-colors">
+                Marketing &amp; Sales
+              </Link>
+              <span className="text-neutral-700">•</span>
+              <Link href="/jobs/fresher" className="hover:text-white transition-colors font-medium text-primary-400">
+                Fresher &amp; Graduate Jobs
+              </Link>
+              <span className="text-neutral-700">•</span>
+              <Link href="/jobs/remote" className="hover:text-white transition-colors font-medium text-emerald-400">
+                Remote Worldwide
+              </Link>
+            </div>
+          </div>
+
+          <div>
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-neutral-300">
+              Top Tech Job Locations
+            </h4>
+            <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-xs text-neutral-400">
+              <Link href="/jobs/location/san-francisco" className="hover:text-white transition-colors">
+                San Francisco, CA
+              </Link>
+              <span className="text-neutral-700">•</span>
+              <Link href="/jobs/location/london" className="hover:text-white transition-colors">
+                London, UK
+              </Link>
+              <span className="text-neutral-700">•</span>
+              <Link href="/jobs/location/new-york" className="hover:text-white transition-colors">
+                New York, NY
+              </Link>
+              <span className="text-neutral-700">•</span>
+              <Link href="/jobs/location/bangalore" className="hover:text-white transition-colors">
+                Bangalore, India
+              </Link>
+              <span className="text-neutral-700">•</span>
+              <Link href="/jobs/location/singapore" className="hover:text-white transition-colors">
+                Singapore
+              </Link>
+              <span className="text-neutral-700">•</span>
+              <Link href="/jobs/location/berlin" className="hover:text-white transition-colors">
+                Berlin, Germany
+              </Link>
+              <span className="text-neutral-700">•</span>
+              <Link href="/jobs/location/toronto" className="hover:text-white transition-colors">
+                Toronto, Canada
+              </Link>
+              <span className="text-neutral-700">•</span>
+              <Link href="/jobs/country/ae" className="hover:text-white transition-colors">
+                Dubai &amp; UAE
+              </Link>
+              <span className="text-neutral-700">•</span>
+              <Link href="/jobs/location/seattle" className="hover:text-white transition-colors">
+                Seattle, WA
+              </Link>
+              <span className="text-neutral-700">•</span>
+              <Link href="/jobs/location/austin" className="hover:text-white transition-colors">
+                Austin, TX
+              </Link>
+            </div>
+          </div>
+        </div>
+
         {/* Bottom bar */}
         <div className="mt-10 border-t border-neutral-800 pt-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <p className="text-xs text-neutral-500">

@@ -32,10 +32,12 @@ describe("robots.txt configuration", () => {
     // Backend APIs & auth callback that have no HTML representation
     expect(disallowList).toContain("/api/");
     expect(disallowList).toContain("/auth/callback");
-    expect(disallowList).toContain("/_next/static/media/");
 
     // CRITICAL for GSC validation: MUST NOT disallow URLs that redirect or carry noindex headers.
     // Googlebot must be able to crawl these URLs to see the 301 redirect or X-Robots-Tag!
+    // Non-HTML media & OG images are handled via X-Robots-Tag: noindex, noarchive in middleware.
+    expect(disallowList).not.toContain("/_next/static/media/");
+    expect(disallowList).not.toContain("/*opengraph-image*");
     expect(disallowList).not.toContain("/resume-tools");
     expect(disallowList).not.toContain("/jobs?*");
     expect(disallowList).not.toContain("/*?q=*");
