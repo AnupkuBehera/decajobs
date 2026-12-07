@@ -127,6 +127,8 @@ describe("Daily Digest Cron API (GET /api/cron/daily-digest)", () => {
     expect(res.status).toBe(200);
     const json = await res.json();
     expect(json.triggered).toBe(0);
+    expect(json.checkedAtUtc).toBeTruthy();
+    expect(json.istTime).toBeTruthy();
     expect(json.message).toContain("No active candidates in the current delivery window");
   });
 

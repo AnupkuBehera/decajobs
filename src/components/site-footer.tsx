@@ -275,7 +275,7 @@ export function SiteFooter() {
                 Toronto, Canada
               </Link>
               <span className="text-neutral-700">•</span>
-              <Link href="/jobs/country/ae" className="hover:text-white transition-colors">
+              <Link href="/ae" className="hover:text-white transition-colors">
                 Dubai &amp; UAE
               </Link>
               <span className="text-neutral-700">•</span>

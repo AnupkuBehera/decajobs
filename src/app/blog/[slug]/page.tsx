@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { AdSenseUnit } from "@/components/adsense-unit";
 import { BlogInteractiveBridge } from "@/components/blog/blog-interactive-bridge";
-import { BLOG_ARTICLES } from "@/lib/blog-data";
+import { BLOG_ARTICLES, getBlogPostBySlug } from "@/lib/blog-data";
 
 interface BlogPostPageProps {
   params: Promise<{ slug: string }>;
@@ -18,7 +18,7 @@ export async function generateMetadata({
   params,
 }: BlogPostPageProps): Promise<Metadata> {
   const { slug } = await params;
-  const article = BLOG_ARTICLES[slug];
+  const article = getBlogPostBySlug(slug);
   if (!article) return { title: "Article Not Found | DecaJobs" };
 
   return {
@@ -83,7 +83,7 @@ function renderFormattedText(text: string) {
 
 export default async function BlogPostPage({ params }: BlogPostPageProps) {
   const { slug } = await params;
-  const article = BLOG_ARTICLES[slug];
+  const article = getBlogPostBySlug(slug);
 
   if (!article) notFound();
 

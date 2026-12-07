@@ -113,9 +113,19 @@ export async function GET(request: NextRequest) {
     const candidates = await fetchActiveCandidates(!force);
 
     if (!candidates || candidates.length === 0) {
+      const now = new Date();
+      const istTime = new Intl.DateTimeFormat("en-IN", {
+        timeZone: "Asia/Kolkata",
+        dateStyle: "medium",
+        timeStyle: "medium",
+        hour12: true,
+      }).format(now);
+
       return NextResponse.json({
         message: "No active candidates in the current delivery window. Skipping.",
         triggered: 0,
+        checkedAtUtc: now.toISOString(),
+        istTime,
         hint: "Use ?force=true to dispatch to all active candidates regardless of local hour.",
       });
     }

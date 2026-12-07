@@ -103,58 +103,55 @@ Always proactively discuss cache eviction policies (LRU vs. LFU) and cache inval
   },
 ];
 
-export function generateDailyUpdates(): Record<string, BlogPost> {
-  const updates: Record<string, BlogPost> = {};
-  const today = new Date();
+const MONTH_NAMES = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December"
+];
 
-  const monthNames = [
-    "January", "February", "March", "April", "May", "June",
-    "July", "August", "September", "October", "November", "December"
-  ];
+/**
+ * Deterministically construct a BlogPost daily update for any calendar date.
+ * Ensures historical daily update slugs (e.g. daily-update-2026-11-17) never 404
+ * after sliding out of the 7-day active feed window.
+ */
+export function buildDailyUpdateForDate(d: Date): BlogPost {
+  const year = d.getUTCFullYear();
+  const monthIndex = d.getUTCMonth();
+  const day = d.getUTCDate();
+  const dateISO = d.toISOString();
 
-  // Generate 7 days of daily updates
-  for (let i = 0; i < 7; i++) {
-    const d = new Date(today);
-    d.setDate(d.getDate() - i);
+  const monthName = MONTH_NAMES[monthIndex];
+  const formattedDate = `${monthName} ${day}, ${year}`;
+  const dateSlug = `${year}-${String(monthIndex + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 
-    const year = d.getFullYear();
-    const monthIndex = d.getMonth();
-    const day = d.getDate();
-    const dateISO = d.toISOString();
+  const themeIndex = (day + monthIndex) % DAILY_UPDATE_THEMES.length;
+  const theme = DAILY_UPDATE_THEMES[themeIndex];
 
-    const monthName = monthNames[monthIndex];
-    const formattedDate = `${monthName} ${day}, ${year}`;
-    const dateSlug = `${year}-${String(monthIndex + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-
-    const themeIndex = (day + monthIndex) % DAILY_UPDATE_THEMES.length;
-    const theme = DAILY_UPDATE_THEMES[themeIndex];
-
-    const slug = `daily-update-${dateSlug}`;
-    updates[slug] = {
-      slug,
-      title: `${formattedDate}: ${theme.topic}`,
-      category: "Daily Updates",
-      excerpt: theme.summary,
-      date: formattedDate,
-      dateISO,
-      readingTime: "4 min read",
-      author: DEFAULT_AUTHOR,
-      isDailyUpdate: true,
-      hotSkill: theme.hotSkill,
-      actionItem: theme.actionItem,
-      interviewPrompt: theme.interviewPrompt,
-      marketPulse: theme.marketPulse,
-      faqs: [
-        {
-          q: "How frequently is DecaJobs Daily Career Update published?",
-          a: "The Daily Career Update is published every single morning alongside our daily curated job matches to give active candidates actionable tactical guidance for their day."
-        },
-        {
-          q: "Can I receive this in my morning email?",
-          a: "Yes! Every subscriber to DecaJobs Daily 10 receives actionable career tips and hot job matches directly in their inbox every morning at 7:00 AM."
-        }
-      ],
-      content: `${theme.leadTip}
+  const slug = `daily-update-${dateSlug}`;
+  return {
+    slug,
+    title: `${formattedDate}: ${theme.topic}`,
+    category: "Daily Updates",
+    excerpt: theme.summary,
+    date: formattedDate,
+    dateISO,
+    readingTime: "4 min read",
+    author: DEFAULT_AUTHOR,
+    isDailyUpdate: true,
+    hotSkill: theme.hotSkill,
+    actionItem: theme.actionItem,
+    interviewPrompt: theme.interviewPrompt,
+    marketPulse: theme.marketPulse,
+    faqs: [
+      {
+        q: "How frequently is DecaJobs Daily Career Update published?",
+        a: "The Daily Career Update is published every single morning alongside our daily curated job matches to give active candidates actionable tactical guidance for their day."
+      },
+      {
+        q: "Can I receive this in my morning email?",
+        a: "Yes! Every subscriber to DecaJobs Daily 10 receives actionable career tips and hot job matches directly in their inbox every morning at 7:00 AM."
+      }
+    ],
+    content: `${theme.leadTip}
 
 ### Today's Market Pulse & Hiring Telemetry
 - **Remote Availability:** ${theme.marketPulse.remoteRatio}
@@ -173,7 +170,19 @@ ${theme.interviewPrompt.answerStrategy}
 
 ---
 *Stay disciplined in your job search. Check your personalized Top 10 job matches on your [DecaJobs Dashboard](/jobs) today.*`,
-    };
+  };
+}
+
+export function generateDailyUpdates(): Record<string, BlogPost> {
+  const updates: Record<string, BlogPost> = {};
+  const today = new Date();
+
+  // Generate 7 days of daily updates
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(today);
+    d.setUTCDate(d.getUTCDate() - i);
+    const update = buildDailyUpdateForDate(d);
+    updates[update.slug] = update;
   }
 
   return updates;

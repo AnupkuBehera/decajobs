@@ -132,4 +132,16 @@ describe("Jobs Detail Page - Expired Job Redirection (GSC Fix)", () => {
         );
         expect(metadata.title).toContain("Senior Full Stack Engineer");
     });
+
+    it("routes talent-acquisition slugs to human-resources instead of false-matching 'ui' inside 'acquisition'", async () => {
+        await expect(
+            generateMetadata({
+                params: Promise.resolve({
+                    slug: "technical-talent-acquisition-lead-e-hr-manager",
+                }),
+            })
+        ).rejects.toThrow("NEXT_REDIRECT: /jobs/category/human-resources");
+
+        expect(mockPermanentRedirect).toHaveBeenCalledWith("/jobs/category/human-resources");
+    });
 });

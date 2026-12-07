@@ -5,6 +5,8 @@ import {
     extractSkillsFromJob,
     getCuratedTop10Jobs,
     getFastSitemapJobs,
+    getJobBySlugFast,
+    jobSlug,
     COMPANIES,
     getCompanyBySlug,
     jobMatchesCompany,
@@ -21,6 +23,13 @@ describe("Public Jobs Quality & Anti-Scam Engine", () => {
             expect(jobs.length).toBeGreaterThan(0);
             expect(elapsed).toBeLessThan(10); // Must execute in under 10ms CPU time
             expect(jobs[0].title).toBeTruthy();
+        });
+
+        it("should always resolve SAMPLE_JOBS slugs via getJobBySlugFast", async () => {
+            for (const sample of SAMPLE_JOBS) {
+                const found = await getJobBySlugFast(jobSlug(sample));
+                expect(found?.id).toBe(sample.id);
+            }
         });
     });
     describe("isGenuineJob", () => {

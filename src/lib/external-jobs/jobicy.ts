@@ -42,11 +42,12 @@ interface JobicyResponse {
  */
 export async function fetchJobicyJobs(
   query: string = "developer",
-  geo?: string
+  geo?: string,
+  count: number = 50
 ): Promise<ExternalJob[]> {
   try {
     const params = new URLSearchParams({
-      count: "50",
+      count: String(count),
     });
 
     if (query && query.trim() !== "") {

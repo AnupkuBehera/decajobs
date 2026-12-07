@@ -60,14 +60,28 @@ interface CompletedItem {
 
 export function AIInterviewerStudio() {
   const searchParams = useSearchParams();
-  const initialTitle = searchParams.get("title") || "Software Engineer";
-  const initialCompany = searchParams.get("company") || "";
-  const initialDesc = searchParams.get("desc") || "";
+  const queryTitle = searchParams.get("title") || "";
+  const queryCompany = searchParams.get("company") || "";
+  const queryDesc = searchParams.get("desc") || "";
 
   // Configuration state
   const [selectedPersonaId, setSelectedPersonaId] = useState<string>("tech-lead");
-  const [jobTitle, setJobTitle] = useState(initialTitle);
+  const [jobTitle, setJobTitle] = useState(queryTitle || "Software Engineer");
+  const [initialCompany, setInitialCompany] = useState(queryCompany);
+  const [initialDesc, setInitialDesc] = useState(queryDesc);
   const [interviewType, setInterviewType] = useState<"technical" | "behavioral" | "mixed">("mixed");
+
+  // Hydrate prefill context from URL hash (#title=...&company=...&desc=...) when present
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.location.hash) return;
+    const hashParams = new URLSearchParams(window.location.hash.slice(1));
+    const hTitle = hashParams.get("title");
+    const hCompany = hashParams.get("company");
+    const hDesc = hashParams.get("desc");
+    if (hTitle) setJobTitle(hTitle);
+    if (hCompany) setInitialCompany(hCompany);
+    if (hDesc) setInitialDesc(hDesc);
+  }, []);
 
   // Flow state
   const [isStarted, setIsStarted] = useState(false);

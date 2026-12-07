@@ -1312,7 +1312,7 @@ export function getCuratedTop10Jobs(jobs: ExternalJob[]): ExternalJob[] {
     const scored = valid.map((job) => {
         let score = 50;
         const days = daysSincePosted(job.postedAt) ?? 10;
-        
+
         // Recency bonus: max 30 pts for 0 days, decay down
         score += Math.max(0, 30 - days * 2);
 
@@ -1365,6 +1365,7 @@ const SEED_QUERIES = ["developer", "designer", "product manager", "data analyst"
 
 let cachedPublicJobs: ExternalJob[] | null = null;
 let lastPublicJobsFetchTime = 0;
+let inflightPublicJobsPromise: Promise<ExternalJob[]> | null = null;
 const PUBLIC_JOBS_CACHE_TTL = 10 * 60 * 1000; // 10 minutes in-memory cache for builds & server revalidation
 
 /**
@@ -1378,7 +1379,8 @@ export function getFastSitemapJobs(): ExternalJob[] {
 
 /**
  * Fetch public jobs from high-signal, lightweight JSON providers, deduplicated and sorted by recency.
- * Cached at the module level for 10 minutes to strictly prevent Cloudflare Workers 10ms CPU timeouts.
+ * Cached at the module level for 10 minutes and guarded by an in-flight promise lock to prevent
+ * concurrent cold-start crawler bursts from exhausting Cloudflare Workers CPU limits.
  */
 export async function fetchPublicJobs(): Promise<ExternalJob[]> {
     const now = Date.now();
@@ -1386,60 +1388,67 @@ export async function fetchPublicJobs(): Promise<ExternalJob[]> {
         return cachedPublicJobs;
     }
 
-    try {
-        // Query lean, fast keyless providers concurrently (avoiding heavy 33-company ATS & RSS parsing in SSR request path)
-        const results = await Promise.allSettled([
-            fetchRemotiveJobs("developer"),
-            fetchRemotiveJobs("product"),
-            fetchRemoteOKJobs(["developer"]),
-            fetchJobicyJobs("developer"),
-            fetchWorkingNomadsJobs(""),
-        ]);
-
-        const all: ExternalJob[] = [];
-        for (const r of results) {
-            if (r.status === "fulfilled" && Array.isArray(r.value)) {
-                all.push(...r.value);
-            }
-        }
-
-        // Deduplicate by normalized title + company & filter genuine / non-expired jobs.
-        const seen = new Set<string>();
-        const unique: ExternalJob[] = [];
-        for (const job of all) {
-            if (!isGenuineJob(job) || !isJobFresh(job, 30)) {
-                continue;
-            }
-            const key = `${normalizeTitle(job.title)}|${job.company.toLowerCase().trim()}`;
-            if (!seen.has(key)) {
-                seen.add(key);
-                unique.push(job);
-            }
-        }
-
-        // Sort by postedAt desc, most recent first.
-        unique.sort((a, b) => {
-            const ta = new Date(a.postedAt).getTime();
-            const tb = new Date(b.postedAt).getTime();
-            if (Number.isNaN(ta) && Number.isNaN(tb)) return 0;
-            if (Number.isNaN(ta)) return 1;
-            if (Number.isNaN(tb)) return -1;
-            return tb - ta;
-        });
-
-        // Clean descriptions on-demand only for the top 75 active jobs (MAX_JOBS_PER_PAGE = 50), saving ~85% V8 CPU time
-        const topJobs = unique.slice(0, 75).map((job) => ({
-            ...job,
-            description: cleanDescription(job.description),
-        }));
-
-        cachedPublicJobs = topJobs;
-        lastPublicJobsFetchTime = now;
-        return cachedPublicJobs;
-    } catch (error) {
-        console.error("[PublicJobs] Failed to fetch public jobs:", error);
-        return cachedPublicJobs || [];
+    if (inflightPublicJobsPromise) {
+        return inflightPublicJobsPromise;
     }
+
+    inflightPublicJobsPromise = (async () => {
+        try {
+            // Query 2 lean, fast keyless JSON providers concurrently to stay strictly under Cloudflare Workers 10ms CPU limits
+            const results = await Promise.allSettled([
+                fetchJobicyJobs("developer", undefined, 20),
+                fetchRemotiveJobs("developer"),
+            ]);
+
+            const all: ExternalJob[] = [];
+            for (const r of results) {
+                if (r.status === "fulfilled" && Array.isArray(r.value)) {
+                    all.push(...r.value);
+                }
+            }
+
+            // Deduplicate by normalized title + company & filter genuine / non-expired jobs.
+            const seen = new Set<string>();
+            const unique: ExternalJob[] = [];
+            for (const job of all) {
+                if (!isGenuineJob(job) || !isJobFresh(job, 30)) {
+                    continue;
+                }
+                const key = `${normalizeTitle(job.title)}|${job.company.toLowerCase().trim()}`;
+                if (!seen.has(key)) {
+                    seen.add(key);
+                    unique.push(job);
+                }
+            }
+
+            // Sort by postedAt desc, most recent first.
+            unique.sort((a, b) => {
+                const ta = new Date(a.postedAt).getTime();
+                const tb = new Date(b.postedAt).getTime();
+                if (Number.isNaN(ta) && Number.isNaN(tb)) return 0;
+                if (Number.isNaN(ta)) return 1;
+                if (Number.isNaN(tb)) return -1;
+                return tb - ta;
+            });
+
+            // Clean descriptions on-demand only for the top 40 active jobs, saving V8 CPU time
+            const topJobs = unique.slice(0, 40).map((job) => ({
+                ...job,
+                description: cleanDescription(job.description),
+            }));
+
+            cachedPublicJobs = topJobs;
+            lastPublicJobsFetchTime = Date.now();
+            return cachedPublicJobs;
+        } catch (error) {
+            console.error("[PublicJobs] Failed to fetch public jobs:", error);
+            return cachedPublicJobs || [];
+        } finally {
+            inflightPublicJobsPromise = null;
+        }
+    })();
+
+    return inflightPublicJobsPromise;
 }
 
 export async function fetchPublicJobsFiltered(opts?: {
@@ -1618,17 +1627,21 @@ export const getPublicJobs = cache(async (): Promise<ExternalJob[]> => {
  * so callers can issue a 308 redirect in <1ms without firing 5 heavy external network calls.
  */
 export const getJobBySlugFast = cache(async (slug: string): Promise<ExternalJob | undefined> => {
-    // 1. Check in-memory fast dataset (sitemap jobs + sample jobs)
+    // 1. Check in-memory fast dataset (cached live jobs or sample jobs)
     const fastJobs = getFastSitemapJobs();
     const fastMatch = fastJobs.find((j) => jobSlug(j) === slug);
     if (fastMatch) return fastMatch;
 
-    // 2. If cachedPublicJobs is already populated in this isolate, check it
+    // 2. Always check permanent SAMPLE_JOBS (present in sitemap.xml even when cachedPublicJobs is warm)
+    const sampleMatch = SAMPLE_JOBS.find((j) => jobSlug(j) === slug);
+    if (sampleMatch) return sampleMatch;
+
+    // 3. If cachedPublicJobs is already populated in this isolate, check it
     if (cachedPublicJobs && cachedPublicJobs.length > 0) {
         return cachedPublicJobs.find((j) => jobSlug(j) === slug);
     }
 
-    // 3. If cache is cold, check if the slug is a known historical ATS/old feed pattern
+    // 4. If cache is cold, check if the slug is a known historical ATS/old feed pattern
     // (jobicy15xxxx, tadogd+, triped+, flared+, mad+, etc.).
     // These rotated out weeks ago and will NEVER exist in fresh top listings.
     // Immediately return undefined so caller redirects in <1ms without cold scrape bursts.
@@ -1637,7 +1650,7 @@ export const getJobBySlugFast = cache(async (slug: string): Promise<ExternalJob 
         return undefined;
     }
 
-    // 4. Fall back to cached public jobs
+    // 5. Fall back to deduplicated public jobs fetch
     const jobs = await getPublicJobs();
     return jobs.find((j) => jobSlug(j) === slug);
 });

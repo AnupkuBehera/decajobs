@@ -153,25 +153,42 @@ export async function fetchAllExternalJobs(
 /**
  * Fast, lightweight external job fetcher for serverless runtimes (Cloudflare Workers).
  * Queries only lean, keyless JSON APIs (Jobicy + Himalayas) in 2 subrequests.
- * Avoids heavy XML parsing and multi-board scrapers to strictly preserve CPU time and subrequest limits.
+ * Strips leading seniority modifiers and falls back to "developer" if fewer than 10 jobs match.
  */
 export async function fetchFastCuratedJobs(query: string = "developer"): Promise<ExternalJob[]> {
-  const cleanQuery = (query || "developer").trim();
-  const cacheKey = `fast_${cleanQuery.toLowerCase()}`;
+  const normalizedQuery = (query || "developer")
+    .trim()
+    .replace(/^(senior|sr\.?|staff|lead|principal|junior|jr\.?|associate)\s+/i, "")
+    .trim() || "developer";
+
+  const cacheKey = `fast_${normalizedQuery.toLowerCase()}`;
   const cached = externalJobsCache.get(cacheKey);
   if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
     return cached.jobs;
   }
 
   const results = await Promise.allSettled([
-    fetchJobicyJobs(cleanQuery),
-    fetchHimalayasJobs(cleanQuery),
+    fetchJobicyJobs(normalizedQuery, undefined, 25),
+    fetchHimalayasJobs(normalizedQuery),
   ]);
 
   const allJobs: ExternalJob[] = [];
   for (const res of results) {
     if (res.status === "fulfilled" && Array.isArray(res.value)) {
       allJobs.push(...res.value);
+    }
+  }
+
+  // Fallback to broad "developer" pool if niche title returned fewer than 10 curated jobs
+  if (allJobs.length < 10 && normalizedQuery.toLowerCase() !== "developer") {
+    const fallbackResults = await Promise.allSettled([
+      fetchJobicyJobs("developer", undefined, 20),
+      fetchHimalayasJobs("developer"),
+    ]);
+    for (const res of fallbackResults) {
+      if (res.status === "fulfilled" && Array.isArray(res.value)) {
+        allJobs.push(...res.value);
+      }
     }
   }
 

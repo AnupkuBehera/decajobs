@@ -242,7 +242,7 @@ export function Top10JobShowcase({
 
                 <div className="flex items-center gap-1.5">
                   <Link
-                    href={`/tools/mock-interview?title=${encodeURIComponent(
+                    href={`/tools/mock-interview#title=${encodeURIComponent(
                       job.title
                     )}&company=${encodeURIComponent(job.company)}&desc=${encodeURIComponent(
                       job.description.slice(0, 300)

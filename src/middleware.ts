@@ -126,17 +126,15 @@ export async function middleware(request: NextRequest) {
     }
   }
 
-  // 1c. Attach X-Robots-Tag: noindex, noarchive to non-page assets (OpenGraph images, webmanifest, media)
-  // Prevents binary assets and social sharing cards from cluttering Google Search Console Page Indexing reports.
+  // 1c. Let OpenGraph images bypass auth/session checks without duplicating X-Robots-Tag
+  // (opengraph-image.tsx and next.config.ts already set X-Robots-Tag: noindex, noarchive)
   if (
     pathname.includes("/opengraph-image") ||
     pathname.endsWith("/site.webmanifest") ||
     pathname.endsWith("/favicon.ico") ||
     pathname.startsWith("/_next/static/media/")
   ) {
-    const res = NextResponse.next();
-    res.headers.set("X-Robots-Tag", "noindex, noarchive");
-    return res;
+    return NextResponse.next();
   }
 
   // 2. Redirect crawler artifact URLs and malformed symbol paths (301 Permanent Redirect)

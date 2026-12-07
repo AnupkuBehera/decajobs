@@ -4,7 +4,7 @@ import { permanentRedirect } from "next/navigation";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { StickyApplyBar } from "@/components/sticky-apply-bar";
 import {
-    getPublicJobs,
+    getFastSitemapJobs,
     getJobBySlugFast,
     jobSlug,
     formatPostedDate,
@@ -31,7 +31,8 @@ interface JobDetailPageProps {
 export async function generateStaticParams() {
     // Pre-render job detail pages using the sample dataset so pages exist
     // even before the first external fetch. Live jobs are generated on demand.
-    const jobs = await getPublicJobs();
+    // Use zero-network fast dataset for similar jobs to avoid cold-isolate CPU bursts
+    const jobs = getFastSitemapJobs();
     const uniqueSlugs = Array.from(new Set(jobs.slice(0, 40).map((job) => jobSlug(job))));
     return uniqueSlugs.map((slug) => ({ slug }));
 }
@@ -61,6 +62,7 @@ function getExpiredJobRedirectUrl(slug: string): string {
         s.includes("systemadministrator") ||
         s.includes("devtools") ||
         s.includes("security") ||
+        s.includes("sicherheit") ||
         s.includes("cyber") ||
         s.includes("infosec")
     ) {
@@ -101,22 +103,6 @@ function getExpiredJobRedirectUrl(slug: string): string {
         return "/jobs/category/customer-support";
     }
 
-    // Product & Design
-    if (
-        s.includes("produktmanager") ||
-        s.includes("product-manager") ||
-        s.includes("product-owner") ||
-        s.includes("designer") ||
-        s.includes("design") ||
-        s.includes("ux") ||
-        s.includes("ui") ||
-        s.includes("figma") ||
-        s.includes("creative") ||
-        s.includes("cpto")
-    ) {
-        return "/jobs/category/product-design";
-    }
-
     // Human Resources & Recruiting & Working Student People
     if (
         s.includes("recruiter") ||
@@ -129,6 +115,23 @@ function getExpiredJobRedirectUrl(slug: string): string {
         s.includes("-hr")
     ) {
         return "/jobs/category/human-resources";
+    }
+
+    // Product & Design
+    if (
+        s.includes("produktmanager") ||
+        s.includes("projektmanager") ||
+        s.includes("product-manager") ||
+        s.includes("product-owner") ||
+        s.includes("designer") ||
+        s.includes("design") ||
+        /(?:^|-)ux(?:-|$)/.test(s) ||
+        /(?:^|-)ui(?:-|$)/.test(s) ||
+        s.includes("figma") ||
+        s.includes("creative") ||
+        s.includes("cpto")
+    ) {
+        return "/jobs/category/product-design";
     }
 
     // Finance & Accounting
@@ -163,6 +166,7 @@ function getExpiredJobRedirectUrl(slug: string): string {
         s.includes("growth") ||
         s.includes("content") ||
         s.includes("redakteur") ||
+        s.includes("grafikerin") ||
         s.includes("social-media") ||
         s.includes("influencer") ||
         s.includes("account-executive") ||
@@ -279,7 +283,8 @@ export default async function JobDetailPage({ params }: JobDetailPageProps) {
         permanentRedirect(getExpiredJobRedirectUrl(slug));
     }
 
-    const jobs = await getPublicJobs();
+    // Use zero-network fast dataset for similar jobs to avoid cold-isolate CPU bursts
+    const jobs = getFastSitemapJobs();
     const days = daysSincePosted(job.postedAt);
     const remote = isRemoteJob(job);
     const skills = extractSkillsFromJob(`${job.title} ${job.description}`, 8);
@@ -371,7 +376,7 @@ export default async function JobDetailPage({ params }: JobDetailPageProps) {
                                 ✨ Tailor Resume for this Job (AI)
                             </Link>
                             <Link
-                                href={`/tools/mock-interview?title=${encodeURIComponent(job.title)}&company=${encodeURIComponent(job.company)}&desc=${encodeURIComponent(job.description.slice(0, 1500))}`}
+                                href={`/tools/mock-interview#title=${encodeURIComponent(job.title)}&company=${encodeURIComponent(job.company)}&desc=${encodeURIComponent(job.description.slice(0, 1500))}`}
                                 rel="nofollow"
                                 className="inline-flex items-center justify-center rounded-lg border border-indigo-200 bg-indigo-50/80 px-6 py-3 text-sm font-semibold text-indigo-700 hover:bg-indigo-100 transition-colors min-h-[48px]"
                             >
