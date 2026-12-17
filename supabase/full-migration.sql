@@ -124,3 +124,50 @@ DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
 CREATE TRIGGER on_auth_user_created
   AFTER INSERT ON auth.users
   FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
+
+-- ============================================================
+-- Subscription, Trial & Referral Columns (Migrations 0007 + 0008)
+-- ============================================================
+ALTER TABLE candidates
+  ADD COLUMN IF NOT EXISTS subscription_status text DEFAULT 'trial',
+  ADD COLUMN IF NOT EXISTS trial_ends_at timestamptz DEFAULT (now() + interval '14 days'),
+  ADD COLUMN IF NOT EXISTS razorpay_subscription_id text,
+  ADD COLUMN IF NOT EXISTS subscription_ends_at timestamptz,
+  ADD COLUMN IF NOT EXISTS referral_code text UNIQUE,
+  ADD COLUMN IF NOT EXISTS referred_by uuid REFERENCES candidates(id),
+  ADD COLUMN IF NOT EXISTS referral_bonus_days integer DEFAULT 0;
+
+CREATE INDEX IF NOT EXISTS idx_candidates_razorpay_sub
+  ON candidates(razorpay_subscription_id);
+
+UPDATE candidates
+  SET referral_code = substr(md5(id::text || now()::text), 1, 8)
+  WHERE referral_code IS NULL;
+
+-- Application Tracker table
+CREATE TABLE IF NOT EXISTS job_applications (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  candidate_id uuid NOT NULL REFERENCES candidates(id) ON DELETE CASCADE,
+  job_title text NOT NULL,
+  company text NOT NULL,
+  job_url text,
+  status text NOT NULL DEFAULT 'applied',
+  notes text DEFAULT '',
+  applied_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_job_applications_candidate
+  ON job_applications(candidate_id, applied_at DESC);
+
+ALTER TABLE job_applications ENABLE ROW LEVEL SECURITY;
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_policies
+    WHERE tablename = 'job_applications' AND policyname = 'users_own_applications'
+  ) THEN
+    CREATE POLICY "users_own_applications" ON job_applications
+      FOR ALL USING (candidate_id = auth.uid());
+  END IF;
+END $$;

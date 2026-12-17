@@ -206,6 +206,42 @@ describe("fetchActiveCandidates", () => {
       "Failed to fetch candidates: Connection refused"
     );
   });
+
+  it("recovers automatically in fetchActiveCandidates when referral_bonus_days does not exist", async () => {
+    const { chain } = getMockChain();
+    const expiredCreatedAt = new Date(Date.now() - 20 * 24 * 60 * 60 * 1000).toISOString();
+
+    chain.eq
+      .mockResolvedValueOnce({
+        data: null,
+        error: {
+          code: "42703",
+          message: "column candidates.referral_bonus_days does not exist",
+        },
+      })
+      .mockResolvedValueOnce({
+        data: [
+          {
+            id: "cand-fallback",
+            email: "fallback@example.com",
+            preferred_delivery_time: "07:00",
+            created_at: expiredCreatedAt,
+            subscription_status: "trial",
+            candidate_profiles: {
+              target_titles: ["Backend Engineer"],
+              skills: ["Node.js"],
+              location: "Remote",
+            },
+          },
+        ],
+        error: null,
+      });
+
+    const result = await fetchActiveCandidates();
+    expect(chain.select).toHaveBeenCalledTimes(2);
+    expect(result).toHaveLength(1);
+    expect(result[0]?.hasPremiumAccess).toBe(false);
+  });
 });
 
 describe("batchCandidates", () => {
@@ -307,5 +343,13 @@ describe("computeHasPremiumAccess", () => {
         referral_bonus_days: 0,
       })
     ).toBe(false);
+  });
+
+  it("falls back to created_at + 14 days when trial_ends_at is absent", () => {
+    const threeDaysAgo = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString();
+    const twentyDaysAgo = new Date(Date.now() - 20 * 24 * 60 * 60 * 1000).toISOString();
+
+    expect(computeHasPremiumAccess({ created_at: threeDaysAgo })).toBe(true);
+    expect(computeHasPremiumAccess({ created_at: twentyDaysAgo })).toBe(false);
   });
 });

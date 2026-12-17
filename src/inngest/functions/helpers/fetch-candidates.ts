@@ -1,4 +1,8 @@
 import { createClient } from "@supabase/supabase-js";
+import {
+  DEFAULT_TRIAL_DAYS,
+  queryCandidateWithFallback,
+} from "@/lib/subscription/schema-fallback";
 
 /**
  * Candidate with a complete profile, ready for digest generation.
@@ -21,12 +25,14 @@ interface CandidateSubscriptionFields {
   trial_ends_at?: string | null;
   subscription_ends_at?: string | null;
   referral_bonus_days?: number | null;
+  created_at?: string | null;
 }
 
 /**
  * Evaluates whether a candidate currently has full Daily 10 access
  * (active subscription/pass or non-expired trial + referral bonus days)
  * without making extra Supabase queries inside the cron loop.
+ * Falls back to `created_at + 14 days` when `trial_ends_at` is absent.
  */
 export function computeHasPremiumAccess(row: CandidateSubscriptionFields): boolean {
   const now = new Date();
@@ -37,11 +43,21 @@ export function computeHasPremiumAccess(row: CandidateSubscriptionFields): boole
     }
   }
 
-  if (row.trial_ends_at) {
-    const trialEnd = new Date(row.trial_ends_at);
+  const baseTrialEnd = row.trial_ends_at
+    ? new Date(row.trial_ends_at)
+    : row.created_at
+      ? new Date(
+          new Date(row.created_at).getTime() +
+            DEFAULT_TRIAL_DAYS * 24 * 60 * 60 * 1000
+        )
+      : null;
+
+  if (baseTrialEnd && !Number.isNaN(baseTrialEnd.getTime())) {
     const bonusDays = Number(row.referral_bonus_days) || 0;
-    trialEnd.setDate(trialEnd.getDate() + bonusDays);
-    if (trialEnd > now) {
+    const effectiveTrialEnd = new Date(
+      baseTrialEnd.getTime() + bonusDays * 24 * 60 * 60 * 1000
+    );
+    if (effectiveTrialEnd > now) {
       return true;
     }
   }
@@ -156,18 +172,12 @@ function createServiceRoleClient() {
  * @param filterByLocalTime - When true, only returns candidates where local time is 7:00 AM
  * @returns Array of active candidates with their profile data
  */
-export async function fetchActiveCandidates(
-  filterByLocalTime: boolean = false
-): Promise<ActiveCandidateWithProfile[]> {
-  const supabase = createServiceRoleClient();
-
-  const { data, error } = await supabase
-    .from("candidates")
-    .select(
-      `
+const CANDIDATE_SELECT_TIERS = [
+  `
       id,
       email,
       preferred_delivery_time,
+      created_at,
       subscription_status,
       trial_ends_at,
       subscription_ends_at,
@@ -177,9 +187,57 @@ export async function fetchActiveCandidates(
         skills,
         location
       )
-    `
-    )
-    .eq("is_active", true);
+    `,
+  `
+      id,
+      email,
+      preferred_delivery_time,
+      created_at,
+      subscription_status,
+      trial_ends_at,
+      subscription_ends_at,
+      candidate_profiles!inner (
+        target_titles,
+        skills,
+        location
+      )
+    `,
+  `
+      id,
+      email,
+      preferred_delivery_time,
+      created_at,
+      subscription_status,
+      subscription_ends_at,
+      candidate_profiles!inner (
+        target_titles,
+        skills,
+        location
+      )
+    `,
+  `
+      id,
+      email,
+      preferred_delivery_time,
+      created_at,
+      candidate_profiles!inner (
+        target_titles,
+        skills,
+        location
+      )
+    `,
+] as const;
+
+export async function fetchActiveCandidates(
+  filterByLocalTime: boolean = false
+): Promise<ActiveCandidateWithProfile[]> {
+  const supabase = createServiceRoleClient();
+
+  const { data, error } = await queryCandidateWithFallback<any[]>(
+    CANDIDATE_SELECT_TIERS,
+    (selectFields) =>
+      supabase.from("candidates").select(selectFields).eq("is_active", true)
+  );
 
   if (error) {
     console.error("[daily-digest] Error fetching active candidates:", error);
@@ -238,7 +296,8 @@ export async function fetchActiveCandidates(
     const subRow = row as CandidateSubscriptionFields;
     if (
       subRow.subscription_status !== undefined ||
-      subRow.trial_ends_at !== undefined
+      subRow.trial_ends_at !== undefined ||
+      subRow.created_at !== undefined
     ) {
       candidateEntry.hasPremiumAccess = computeHasPremiumAccess(subRow);
     }

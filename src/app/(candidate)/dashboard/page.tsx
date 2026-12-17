@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { queryCandidateWithFallback } from "@/lib/subscription/schema-fallback";
 import { createClient } from "@/lib/supabase/server";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -46,12 +47,25 @@ export default async function CandidateDashboardPage({
     user.email?.split("@")[0] ||
     "there";
 
-  // Fetch candidate record for matching status, referral code, and verified subscription status
-  const { data: candidate } = await supabase
-    .from("candidates")
-    .select("is_active, referral_code, referral_bonus_days, subscription_status")
-    .eq("id", user.id)
-    .maybeSingle();
+  // Fetch candidate record with progressive fallback if optional referral/sub columns are unmigrated
+  const { data: candidate } = await queryCandidateWithFallback<{
+    is_active?: boolean | null;
+    referral_code?: string | null;
+    referral_bonus_days?: number | null;
+    subscription_status?: string | null;
+  }>(
+    [
+      "is_active, subscription_status, referral_code, referral_bonus_days",
+      "is_active, subscription_status",
+      "is_active",
+    ],
+    (selectFields) =>
+      supabase
+        .from("candidates")
+        .select(selectFields)
+        .eq("id", user.id)
+        .maybeSingle()
+  );
 
   const isProConfirmed = isSubscribedJustNow && candidate?.subscription_status === "active";
 

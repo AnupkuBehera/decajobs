@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/client";
+import { queryCandidateWithFallback } from "@/lib/subscription/schema-fallback";
 
 export default function ReferralPage() {
   const [referralCode, setReferralCode] = useState("");
@@ -17,16 +18,19 @@ export default function ReferralPage() {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
 
-      const { data } = await supabase
-        .from("candidates")
-        .select("referral_code, referral_bonus_days")
-        .eq("id", user.id)
-        .single();
+      const { data } = await queryCandidateWithFallback<{
+        referral_code?: string | null;
+        referral_bonus_days?: number | null;
+      }>(["referral_code, referral_bonus_days"], (selectFields) =>
+        supabase
+          .from("candidates")
+          .select(selectFields)
+          .eq("id", user.id)
+          .maybeSingle()
+      );
 
-      if (data) {
-        setReferralCode(data.referral_code || user.id.slice(0, 8));
-        setBonusDays(data.referral_bonus_days || 0);
-      }
+      setReferralCode(data?.referral_code || user.id.slice(0, 8));
+      setBonusDays(data?.referral_bonus_days || 0);
       setIsLoading(false);
     }
     loadReferralData();
