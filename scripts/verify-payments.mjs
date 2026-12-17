@@ -136,13 +136,13 @@ async function main() {
           results.razorpay.issues.push(`Razorpay API error: ${err}`);
         }
       } else {
-        const testRes = await fetch("https://api.razorpay.com/v1/payments?count=1", {
+        const testRes = await fetch("https://api.razorpay.com/v1/orders?count=1", {
           headers: { Authorization: `Basic ${basicAuth}` },
         });
         if (testRes.ok) {
-          console.log(`   ${colors.green}✓ Razorpay API Connection: SUCCESS${colors.reset}`);
+          console.log(`   ${colors.green}✓ Razorpay Orders API Connection: SUCCESS (Sprint Pass & Featured Boost ready)${colors.reset}`);
           if (!rzpPlanId) {
-            results.razorpay.issues.push("Razorpay keys are valid, but RAZORPAY_PLAN_ID is still needed.");
+            results.razorpay.issues.push("Razorpay Orders API works, but RAZORPAY_PLAN_ID is still needed for Pro Monthly subscriptions.");
           }
         } else {
           results.razorpay.issues.push("Razorpay authentication failed (401 Unauthorized)");
@@ -188,6 +188,47 @@ async function main() {
   }
 
   // ---------------------------------------------------------------------------
+  // 3. GEMINI AI & CLIENT BUILD VARS CHECK
+  // ---------------------------------------------------------------------------
+  console.log(`\n${colors.bold}3. Checking Gemini AI & Optional Build Vars...${colors.reset}`);
+  const geminiKey = getEnv("GEMINI_API_KEY");
+  const bannerSlot = getEnv("NEXT_PUBLIC_ADSENSE_SLOT_BANNER");
+  const inArticleSlot = getEnv("NEXT_PUBLIC_ADSENSE_SLOT_INARTICLE");
+  const affResume = getEnv("NEXT_PUBLIC_AFFILIATE_RESUME_URL");
+  const affInterview = getEnv("NEXT_PUBLIC_AFFILIATE_INTERVIEW_URL");
+  const affRemittance = getEnv("NEXT_PUBLIC_AFFILIATE_REMITTANCE_URL");
+
+  console.log(`   GEMINI_API_KEY:                   ${geminiKey ? colors.green + "SET" + colors.reset : colors.yellow + "MISSING (AI tools fallback to heuristics)" + colors.reset}`);
+  console.log(`   NEXT_PUBLIC_ADSENSE_SLOT_*:       ${bannerSlot || inArticleSlot ? colors.green + "CONFIGURED" + colors.reset : colors.gray + "Auto-ads default (optional)" + colors.reset}`);
+  console.log(`   NEXT_PUBLIC_AFFILIATE_*_URL:      ${affResume || affInterview || affRemittance ? colors.green + "CONFIGURED" + colors.reset : colors.gray + "Pointing to /subscribe (optional)" + colors.reset}`);
+
+  // ---------------------------------------------------------------------------
+  // 4. LIVE PRODUCTION CHECK (decajob.com)
+  // ---------------------------------------------------------------------------
+  console.log(`\n${colors.bold}4. Checking Live Production Readiness (decajob.com)...${colors.reset}`);
+  let liveReady = false;
+  try {
+    const liveRes = await fetch("https://decajob.com/api/employer/feature-job", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ jobTitle: "Diagnostic Verification Probe", countryCode: "in" }),
+    });
+    if (liveRes.ok) {
+      const liveData = await liveRes.json();
+      if (liveData.orderId) {
+        liveReady = true;
+        console.log(`   ${colors.green}✓ Live Razorpay Order Checkout ACTIVE (orderId generated)${colors.reset}`);
+      }
+    } else if (liveRes.status === 503) {
+      console.log(`   ${colors.yellow}⚠ Production Worker reports 503 Razorpay Not Configured (secrets not uploaded yet)${colors.reset}`);
+    } else {
+      console.log(`   ${colors.yellow}⚠ Production probe returned HTTP ${liveRes.status}${colors.reset}`);
+    }
+  } catch (err) {
+    console.log(`   ${colors.yellow}⚠ Could not reach decajob.com: ${err.message}${colors.reset}`);
+  }
+
+  // ---------------------------------------------------------------------------
   // SUMMARY REPORT
   // ---------------------------------------------------------------------------
   console.log(`\n${colors.bold}${colors.cyan}======================================================${colors.reset}`);
@@ -201,23 +242,26 @@ async function main() {
     ? `${colors.green}READY${colors.reset}`
     : `${colors.red}NOT READY${colors.reset}`;
 
-  console.log(`\n  Unified Gateway (Razorpay): ${rStatus}`);
-  console.log(`  International Cards:       ${colors.cyan}Supported (Enable in Razorpay Dashboard)${colors.reset}`);
+  console.log(`\n  Local Razorpay Config:     ${rStatus}`);
+  console.log(`  Live Worker Checkout:      ${liveReady ? colors.green + "ACTIVE" + colors.reset : colors.yellow + "NEEDS SECRETS" + colors.reset}`);
   if (results.razorpay.issues.length > 0) {
     results.razorpay.issues.forEach((i) => console.log(`    ${colors.red}• ${i}${colors.reset}`));
   }
 
-  console.log(`\n  Database (Supabase):        ${dbStatus}`);
+  console.log(`\n  Local Supabase Config:     ${dbStatus}`);
   if (results.supabase.issues.length > 0) {
     results.supabase.issues.forEach((i) => console.log(`    ${colors.red}• ${i}${colors.reset}`));
   }
 
   console.log(`\n${colors.bold}Next Action:${colors.reset}`);
   if (!results.razorpay.ready) {
-    console.log(`  👉 To configure or update keys, run: ${colors.cyan}node scripts/setup-payments.mjs${colors.reset}\n`);
+    console.log(`  👉 Run interactive setup: ${colors.cyan}node scripts/setup-payments.mjs${colors.reset}`);
+    console.log(`  👉 Or add RAZORPAY_* + GEMINI_API_KEY in Cloudflare Dashboard → Workers → decajobs → Settings → Variables and Secrets\n`);
+  } else if (!liveReady) {
+    console.log(`  🎉 Local keys valid! Sync them to Cloudflare Workers now:`);
+    console.log(`     ${colors.cyan}powershell -ExecutionPolicy Bypass -File scripts/sync-secrets-cloudflare.ps1 -OnlyMonetization${colors.reset}\n`);
   } else {
-    console.log(`  🎉 Razorpay is ready to process domestic and international payments!`);
-    console.log(`  👉 To sync secrets to Cloudflare Workers, run: ${colors.cyan}powershell scripts/sync-secrets-cloudflare.ps1${colors.reset}\n`);
+    console.log(`  🎉 Live revenue collection is ACTIVE on https://decajob.com!\n`);
   }
 }
 

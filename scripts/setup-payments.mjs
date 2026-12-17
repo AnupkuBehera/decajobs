@@ -87,10 +87,10 @@ async function validateRazorpay(keyId, secret, planId) {
         return { ok: false, message: `Plan ID "${planId}" not found in this Razorpay account` };
       }
     }
-    const testRes = await fetch("https://api.razorpay.com/v1/payments?count=1", {
+    const ordersRes = await fetch("https://api.razorpay.com/v1/orders?count=1", {
       headers: { Authorization: `Basic ${basicAuth}` },
     });
-    if (testRes.ok) return { ok: true };
+    if (ordersRes.ok) return { ok: true, ordersReady: true };
     return { ok: false, message: "Invalid credentials (HTTP 401)" };
   } catch (err) {
     return { ok: false, message: `Connection failed: ${err.message}` };
@@ -101,26 +101,39 @@ async function main() {
   const rl = readline.createInterface({ input, output });
 
   console.log(`\n${colors.bold}${colors.cyan}======================================================${colors.reset}`);
-  console.log(`${colors.bold}${colors.cyan}    DecaJobs - Unified Razorpay Setup Wizard          ${colors.reset}`);
+  console.log(`${colors.bold}${colors.cyan}    DecaJobs - Unified Revenue & Secrets Setup        ${colors.reset}`);
   console.log(`${colors.bold}${colors.cyan}======================================================${colors.reset}`);
-  console.log(`${colors.gray}Configures Razorpay to handle Domestic + International Payments${colors.reset}\n`);
+  console.log(`${colors.gray}Configures Razorpay (Sprint Pass + Pro + Featured Boost), Gemini AI & Ads/Affiliates${colors.reset}\n`);
 
   console.log(`${colors.bold}Step 1: Razorpay API Keys${colors.reset}`);
   console.log(`${colors.gray}Dashboard: https://dashboard.razorpay.com/app/keys${colors.reset}`);
   console.log(`${colors.gray}Live keys start with 'rzp_live_' | Test keys start with 'rzp_test_'${colors.reset}\n`);
 
-  const rzpKeyId = (await rl.question(`Enter RAZORPAY_KEY_ID: `)).trim();
-  const rzpKeySecret = (await rl.question(`Enter RAZORPAY_KEY_SECRET: `)).trim();
+  const rzpKeyId = (await rl.question(`Enter RAZORPAY_KEY_ID (or Enter to skip): `)).trim();
+  const rzpKeySecret = (await rl.question(`Enter RAZORPAY_KEY_SECRET (or Enter to skip): `)).trim();
 
-  console.log(`\n${colors.bold}Step 2: Subscription Plan ID${colors.reset}`);
+  console.log(`\n${colors.bold}Step 2: Subscription Plan ID (for Pro Monthly)${colors.reset}`);
   console.log(`${colors.gray}Dashboard: https://dashboard.razorpay.com/app/subscriptions/plans${colors.reset}`);
-  console.log(`${colors.gray}Note: Must start with 'plan_' (NOT 'sub_' which is a customer subscription)${colors.reset}\n`);
+  console.log(`${colors.gray}Note: Must start with 'plan_' (NOT 'sub_'). Sprint Pass & Featured Boost use Orders API and do not need Plan IDs.${colors.reset}\n`);
 
-  const rzpPlanId = (await rl.question(`Enter RAZORPAY_PLAN_ID (e.g. plan_...): `)).trim();
+  const rzpPlanId = (await rl.question(`Enter RAZORPAY_PLAN_ID (e.g. plan_..., or Enter to skip): `)).trim();
 
-  console.log(`\n${colors.bold}Step 3: Webhook Secret (Optional for local testing)$${colors.reset}`);
-  console.log(`${colors.gray}Dashboard: https://dashboard.razorpay.com/app/webhooks${colors.reset}`);
-  const rzpWebhook = (await rl.question(`Enter RAZORPAY_WEBHOOK_SECRET (press Enter to skip): `)).trim();
+  console.log(`\n${colors.bold}Step 3: Webhook Secret (Recommended for production)${colors.reset}`);
+  console.log(`${colors.gray}Webhook URL: https://decajob.com/api/webhooks/razorpay${colors.reset}`);
+  console.log(`${colors.gray}Events: subscription.activated, subscription.charged, subscription.cancelled, order.paid, payment.captured${colors.reset}`);
+  const rzpWebhook = (await rl.question(`Enter RAZORPAY_WEBHOOK_SECRET (or Enter to skip): `)).trim();
+
+  console.log(`\n${colors.bold}Step 4: Google Gemini API Key (AI Tools)${colors.reset}`);
+  console.log(`${colors.gray}Google AI Studio: https://aistudio.google.com/app/apikey${colors.reset}`);
+  const geminiKey = (await rl.question(`Enter GEMINI_API_KEY (or Enter to skip): `)).trim();
+
+  console.log(`\n${colors.bold}Step 5: Optional Client Build Vars (AdSense Slots & Affiliate URLs)${colors.reset}`);
+  console.log(`${colors.gray}Note: These are baked in during 'npm run build:cf'. Press Enter to skip any.${colors.reset}`);
+  const adBannerSlot = (await rl.question(`Enter NEXT_PUBLIC_ADSENSE_SLOT_BANNER (numeric, optional): `)).trim();
+  const adInArticleSlot = (await rl.question(`Enter NEXT_PUBLIC_ADSENSE_SLOT_INARTICLE (numeric, optional): `)).trim();
+  const affResumeUrl = (await rl.question(`Enter NEXT_PUBLIC_AFFILIATE_RESUME_URL (optional): `)).trim();
+  const affInterviewUrl = (await rl.question(`Enter NEXT_PUBLIC_AFFILIATE_INTERVIEW_URL (optional): `)).trim();
+  const affRemittanceUrl = (await rl.question(`Enter NEXT_PUBLIC_AFFILIATE_REMITTANCE_URL (optional): `)).trim();
 
   const keysToSave = {};
 
@@ -147,13 +160,22 @@ async function main() {
         if (rzpWebhook) keysToSave.RAZORPAY_WEBHOOK_SECRET = rzpWebhook;
       }
     }
+  } else if (rzpWebhook) {
+    keysToSave.RAZORPAY_WEBHOOK_SECRET = rzpWebhook;
   }
+
+  if (geminiKey) keysToSave.GEMINI_API_KEY = geminiKey;
+  if (adBannerSlot) keysToSave.NEXT_PUBLIC_ADSENSE_SLOT_BANNER = adBannerSlot;
+  if (adInArticleSlot) keysToSave.NEXT_PUBLIC_ADSENSE_SLOT_INARTICLE = adInArticleSlot;
+  if (affResumeUrl) keysToSave.NEXT_PUBLIC_AFFILIATE_RESUME_URL = affResumeUrl;
+  if (affInterviewUrl) keysToSave.NEXT_PUBLIC_AFFILIATE_INTERVIEW_URL = affInterviewUrl;
+  if (affRemittanceUrl) keysToSave.NEXT_PUBLIC_AFFILIATE_REMITTANCE_URL = affRemittanceUrl;
 
   if (Object.keys(keysToSave).length > 0) {
     const existingContent = readExistingEnv();
     const newContent = updateEnvContent(existingContent, keysToSave);
     fs.writeFileSync(envLocalPath, newContent, "utf-8");
-    console.log(`\n${colors.green}${colors.bold}✓ Saved configuration to .env.local!${colors.reset}`);
+    console.log(`\n${colors.green}${colors.bold}✓ Saved ${Object.keys(keysToSave).length} key(s) to .env.local!${colors.reset}`);
   } else {
     console.log(`\n${colors.yellow}No keys were provided. .env.local was not modified.${colors.reset}`);
   }
