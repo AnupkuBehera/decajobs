@@ -71,7 +71,7 @@ foreach ($key in $secretKeys) {
         $masked = if ($val.Length -gt 8) { $val.Substring(0, 4) + "..." + $val.Substring($val.Length - 4) } else { "****" }
         Write-Host "Uploading $key ($masked)..." -ForegroundColor Yellow -NoNewline
 
-        $val | npx wrangler secret put $key 2>&1 | Out-Null
+        $val | npx.cmd wrangler secret put $key 2>&1 | Out-Null
         if ($LASTEXITCODE -eq 0) {
             Write-Host " [OK]" -ForegroundColor Green
             $syncedCount++
