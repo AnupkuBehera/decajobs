@@ -48,10 +48,16 @@ function updateEnvContent(content, keyValues) {
   lines = lines.map((line) => {
     const trimmed = line.trim();
     if (trimmed.startsWith("#") || !trimmed.includes("=")) return line;
-    const key = trimmed.slice(0, trimmed.indexOf("=")).trim();
+    const eqIdx = trimmed.indexOf("=");
+    const key = trimmed.slice(0, eqIdx).trim();
+    const val = trimmed.slice(eqIdx + 1).trim();
     if (keyValues.hasOwnProperty(key)) {
       updatedKeys.add(key);
       return `${key}=${keyValues[key]}`;
+    }
+    // Comment out empty NEXT_PUBLIC_* keys so Next.js does not inline "" at build time
+    if (key.startsWith("NEXT_PUBLIC_") && val === "") {
+      return `# ${key}=`;
     }
     return line;
   });
