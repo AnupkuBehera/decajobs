@@ -62,7 +62,17 @@ async function sendWithRetry(params: Parameters<typeof resend.emails.send>[0]): 
  * @param jobs - Array of job listings to include in the digest
  * @param candidateId - The candidate's UUID for generating the unsubscribe token
  */
-export async function sendDigestEmail(to: string, jobs: JobDigestItem[], candidateId: string): Promise<void> {
+export interface DigestEmailOptions {
+  isTrialExpired?: boolean;
+  lockedCount?: number;
+}
+
+export async function sendDigestEmail(
+  to: string,
+  jobs: JobDigestItem[],
+  candidateId: string,
+  options?: DigestEmailOptions
+): Promise<void> {
   const date = new Date().toLocaleDateString("en-US", {
     weekday: "long",
     year: "numeric",
@@ -78,10 +88,14 @@ export async function sendDigestEmail(to: string, jobs: JobDigestItem[], candida
   }));
 
   const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://decajob.com";
+  const isTrialExpired = Boolean(options?.isTrialExpired);
+  const lockedCount = options?.lockedCount ?? 7;
 
-  const subject = jobs.length === 10
-    ? `Your DecaJobs Daily 10 — ${date}`
-    : `Your DecaJobs Daily Digest — ${date}`;
+  const subject = isTrialExpired
+    ? `Your DecaJobs Daily Preview (+${lockedCount} more jobs waiting) — ${date}`
+    : jobs.length === 10
+      ? `Your DecaJobs Daily 10 — ${date}`
+      : `Your DecaJobs Daily Digest — ${date}`;
 
   const unsubscribeUrl = buildUnsubscribeUrl(candidateId, appUrl);
 
@@ -98,6 +112,9 @@ export async function sendDigestEmail(to: string, jobs: JobDigestItem[], candida
       date,
       unsubscribeUrl,
       preferencesUrl: `${appUrl}/settings`,
+      isTrialExpired,
+      lockedCount,
+      upgradeUrl: `${appUrl}/subscribe`,
     }),
   });
 }

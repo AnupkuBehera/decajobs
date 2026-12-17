@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { DubaiSalaryClient } from "./dubai-client";
 import { AdSenseUnit } from "@/components/adsense-unit";
+import { CareerPartnersCard } from "@/components/monetization/CareerPartnersCard";
 import Link from "next/link";
 
 export const metadata: Metadata = {
@@ -147,6 +148,7 @@ export default function DubaiSalaryPage() {
             </div>
           </div>
         </div>
+        <CareerPartnersCard category="remittance" className="mt-10 max-w-3xl mx-auto" />
       </div>
     </div>
   );

@@ -161,4 +161,30 @@ describe("DailyDigestEmail", () => {
 
     expect(html).toContain("600px");
   });
+
+  it("renders upgrade CTA banner when trial has expired", async () => {
+    const html = await renderDigest({
+      jobs: sampleJobs.slice(0, 3),
+      date: "Monday, January 15, 2024",
+      unsubscribeUrl: "https://example.com/unsubscribe/token123",
+      isTrialExpired: true,
+      lockedCount: 7,
+      upgradeUrl: "https://decajob.com/subscribe",
+    });
+
+    expect(html).toContain("7 More Curated Jobs Ready for You Today");
+    expect(html).toContain("https://decajob.com/subscribe");
+    expect(html).toContain("Unlock All 10 Daily Jobs");
+  });
+
+  it("omits upgrade CTA banner when trial is active", async () => {
+    const html = await renderDigest({
+      jobs: sampleJobs,
+      date: "Monday, January 15, 2024",
+      unsubscribeUrl: "https://example.com/unsubscribe/token123",
+      isTrialExpired: false,
+    });
+
+    expect(html).not.toContain("More Curated Jobs Ready for You Today");
+  });
 });

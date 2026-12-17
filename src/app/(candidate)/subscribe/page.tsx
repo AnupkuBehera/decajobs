@@ -19,6 +19,7 @@ interface MarketOption {
   flag: string;
   currency: string;
   price: string;
+  sprintPrice: string;
   provider: "razorpay";
   methodsText: string;
 }
@@ -30,6 +31,7 @@ const MARKETS: MarketOption[] = [
     flag: "🇮🇳",
     currency: "INR",
     price: "₹299",
+    sprintPrice: "₹149",
     provider: "razorpay",
     methodsText: "UPI (Google Pay, PhonePe, Paytm), RuPay & Indian Netbanking",
   },
@@ -39,6 +41,7 @@ const MARKETS: MarketOption[] = [
     flag: "🌍",
     currency: "USD",
     price: "$4.99",
+    sprintPrice: "$2.99",
     provider: "razorpay",
     methodsText: "International Visa, Mastercard, American Express & Global Cards",
   },
@@ -48,6 +51,7 @@ const MARKETS: MarketOption[] = [
     flag: "🇬🇧",
     currency: "GBP",
     price: "£4.99",
+    sprintPrice: "£2.99",
     provider: "razorpay",
     methodsText: "International Visa, Mastercard & UK Debit/Credit Cards",
   },
@@ -57,6 +61,7 @@ const MARKETS: MarketOption[] = [
     flag: "🇦🇪",
     currency: "AED",
     price: "19 AED",
+    sprintPrice: "11 AED",
     provider: "razorpay",
     methodsText: "International Visa, Mastercard & Gulf Debit/Credit Cards",
   },
@@ -69,6 +74,7 @@ export default function SubscribePage() {
   const [checkingSub, setCheckingSub] = useState(true);
   const [isAlreadyPro, setIsAlreadyPro] = useState(false);
   const [selectedMarket, setSelectedMarket] = useState<"in" | "global" | "gb" | "ae">("in");
+  const [selectedPlan, setSelectedPlan] = useState<"sprint_pass" | "monthly">("sprint_pass");
 
   useEffect(() => {
     // Read country from cookie if present
@@ -127,7 +133,70 @@ export default function SubscribePage() {
     setErrorMsg("");
 
     try {
-      // Create subscription on server with selected market
+      if (selectedPlan === "sprint_pass") {
+        const response = await fetch("/api/checkout/sprint-pass", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ countryCode: selectedMarket }),
+        });
+        const data = await response.json();
+
+        if (!response.ok) {
+          setErrorMsg(
+            data.message || data.details || data.error || "Failed to initialize Sprint Pass"
+          );
+          setIsLoading(false);
+          return;
+        }
+
+        const options = {
+          key: data.keyId,
+          amount: data.amount,
+          currency: data.currency,
+          order_id: data.orderId,
+          name: "DecaJobs",
+          description: `14-Day Job Sprint Pass (${data.displayPrice})`,
+          theme: { color: "#059669" },
+          handler: async function (paymentResponse: {
+            razorpay_payment_id: string;
+            razorpay_order_id: string;
+            razorpay_signature: string;
+          }) {
+            const verifyRes = await fetch("/api/subscription/verify", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                planType: "sprint_pass",
+                paymentId: paymentResponse.razorpay_payment_id,
+                orderId: paymentResponse.razorpay_order_id || data.orderId,
+                signature: paymentResponse.razorpay_signature,
+              }),
+            });
+            if (!verifyRes.ok) {
+              setErrorMsg(
+                "Payment signature verification failed. Please contact support if charged."
+              );
+              setIsLoading(false);
+              return;
+            }
+            setStatus("success");
+            setTimeout(() => {
+              window.location.href = "/dashboard?subscribed=true";
+            }, 1500);
+          },
+          modal: {
+            ondismiss: function () {
+              setIsLoading(false);
+            },
+          },
+        };
+
+        const razorpay = new window.Razorpay(options);
+        razorpay.open();
+        return;
+      }
+
+      // Create monthly subscription on server with selected market
       const response = await fetch("/api/subscription/create", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -155,25 +224,27 @@ export default function SubscribePage() {
           razorpay_subscription_id: string;
           razorpay_signature: string;
         }) {
-          // Immediately activate Pro status (fast-path verification)
-          try {
-            await fetch("/api/subscription/verify", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                paymentId: paymentResponse.razorpay_payment_id,
-                subscriptionId:
-                  paymentResponse.razorpay_subscription_id || data.subscriptionId,
-                signature: paymentResponse.razorpay_signature,
-              }),
-            });
-          } catch {
-            // Webhook will also handle it even if client fetch fails
+          const verifyRes = await fetch("/api/subscription/verify", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              planType: "monthly",
+              paymentId: paymentResponse.razorpay_payment_id,
+              subscriptionId:
+                paymentResponse.razorpay_subscription_id || data.subscriptionId,
+              signature: paymentResponse.razorpay_signature,
+            }),
+          });
+          if (!verifyRes.ok) {
+            setErrorMsg(
+              "Subscription verification failed. Please wait for webhook confirmation or contact support."
+            );
+            setIsLoading(false);
+            return;
           }
           setStatus("success");
-          // Redirect to dashboard after success
           setTimeout(() => {
-            window.location.href = "/dashboard";
+            window.location.href = "/dashboard?subscribed=true";
           }, 1500);
         },
         modal: {
@@ -275,19 +346,79 @@ export default function SubscribePage() {
             })}
           </div>
 
-          <Card padding="lg" className="mt-6 text-left">
+          {/* Plan Switcher: 14-Day Sprint Pass (One-Time) vs Pro Monthly */}
+          <div className="mt-5 grid grid-cols-2 gap-3 text-left">
+            <button
+              type="button"
+              onClick={() => setSelectedPlan("sprint_pass")}
+              className={`rounded-xl border-2 p-3.5 transition-all ${
+                selectedPlan === "sprint_pass"
+                  ? "border-emerald-600 bg-emerald-50/70 shadow-xs"
+                  : "border-neutral-200 bg-white hover:border-neutral-300"
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold uppercase tracking-wide text-emerald-700">
+                  14-Day Sprint Pass
+                </span>
+                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
+                  One-Time
+                </span>
+              </div>
+              <p className="mt-1 text-xl font-extrabold text-neutral-900">
+                {currentMarket.sprintPrice}
+              </p>
+              <p className="text-[11px] text-neutral-600">No auto-renewal</p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSelectedPlan("monthly")}
+              className={`rounded-xl border-2 p-3.5 transition-all ${
+                selectedPlan === "monthly"
+                  ? "border-primary-600 bg-primary-50/60 shadow-xs"
+                  : "border-neutral-200 bg-white hover:border-neutral-300"
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold uppercase tracking-wide text-primary-700">
+                  Pro Monthly
+                </span>
+                <span className="rounded-full bg-primary-100 px-2 py-0.5 text-[10px] font-semibold text-primary-800">
+                  7d Trial
+                </span>
+              </div>
+              <p className="mt-1 text-xl font-extrabold text-neutral-900">
+                {currentMarket.price}
+                <span className="text-xs font-normal text-neutral-500">/mo</span>
+              </p>
+              <p className="text-[11px] text-neutral-600">Cancel anytime</p>
+            </button>
+          </div>
+
+          <Card padding="lg" className="mt-4 text-left">
             <div className="text-center mb-6">
               <div className="inline-flex items-center gap-1 rounded-full bg-primary-50 px-3 py-1 text-xs font-semibold text-primary-700 mb-2">
-                {currentMarket.code === "in" ? "🇮🇳 Domestic India Plan" : "🌍 Global & International Plan"}
+                {selectedPlan === "sprint_pass"
+                  ? "⚡ 14-Day Sprint Pass (No Recurring Billing)"
+                  : currentMarket.code === "in"
+                    ? "🇮🇳 Domestic India Plan"
+                    : "🌍 Global & International Plan"}
               </div>
               <p className="mt-1">
                 <span className="text-4xl font-extrabold text-neutral-900">
-                  {currentMarket.price}
+                  {selectedPlan === "sprint_pass"
+                    ? currentMarket.sprintPrice
+                    : currentMarket.price}
                 </span>
-                <span className="text-neutral-500 text-sm"> / month</span>
+                <span className="text-neutral-500 text-sm">
+                  {selectedPlan === "sprint_pass" ? " / 14 days one-time" : " / month"}
+                </span>
               </p>
               <p className="mt-2 text-sm text-green-600 font-semibold">
-                🎉 First 7 days FREE — cancel anytime with 1 click
+                {selectedPlan === "sprint_pass"
+                  ? "✓ Instant full Pro access for 14 days — never auto-renews"
+                  : "🎉 First 7 days FREE — cancel anytime with 1 click"}
               </p>
             </div>
 
@@ -326,7 +457,9 @@ export default function SubscribePage() {
               size="lg"
               className="w-full text-base font-semibold shadow-md"
             >
-              Start 7-Day Free Trial — {currentMarket.price}/mo after trial
+              {selectedPlan === "sprint_pass"
+                ? `Unlock 14-Day Sprint Pass — ${currentMarket.sprintPrice} (One-Time)`
+                : `Start 7-Day Free Trial — ${currentMarket.price}/mo after trial`}
             </Button>
 
             <p className="mt-4 text-center text-xs text-neutral-500">

@@ -1,6 +1,10 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fetchActiveCandidates, batchCandidates } from "./fetch-candidates";
+import {
+  fetchActiveCandidates,
+  batchCandidates,
+  computeHasPremiumAccess,
+} from "./fetch-candidates";
 import type { ActiveCandidateWithProfile } from "./fetch-candidates";
 
 // Mock the @supabase/supabase-js module
@@ -268,5 +272,40 @@ describe("batchCandidates", () => {
     const allIds = batches.flatMap((batch) => batch.map((c) => c.id));
     expect(allIds).toHaveLength(130);
     expect(new Set(allIds).size).toBe(130);
+  });
+});
+
+describe("computeHasPremiumAccess", () => {
+  it("returns true for active subscribers whose subscription end date is in the future", () => {
+    const future = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString();
+    expect(
+      computeHasPremiumAccess({
+        subscription_status: "active",
+        subscription_ends_at: future,
+        trial_ends_at: null,
+      })
+    ).toBe(true);
+  });
+
+  it("returns true for active trials and expired trials extended by referral_bonus_days", () => {
+    const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString();
+    expect(
+      computeHasPremiumAccess({
+        subscription_status: "trialing",
+        trial_ends_at: twoDaysAgo,
+        referral_bonus_days: 7,
+      })
+    ).toBe(true);
+  });
+
+  it("returns false when both trial and subscription have expired", () => {
+    const tenDaysAgo = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString();
+    expect(
+      computeHasPremiumAccess({
+        subscription_status: "trialing",
+        trial_ends_at: tenDaysAgo,
+        referral_bonus_days: 0,
+      })
+    ).toBe(false);
   });
 });

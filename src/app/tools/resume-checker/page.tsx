@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { ResumeCheckerClient } from "./resume-checker-client";
 import { AdSenseUnit } from "@/components/adsense-unit";
+import { CareerPartnersCard } from "@/components/monetization/CareerPartnersCard";
 
 export const metadata: Metadata = {
   title: "Free AI Resume Checker & ATS Score Calculator | DecaJobs",
@@ -165,6 +166,9 @@ export default function ResumeCheckerPage() {
                 You should tailor your resume for every single job application to match that job&apos;s specific keywords. Keep a &quot;master resume&quot; containing all your projects, and pull from it to construct tailored versions.
               </p>
             </details>
+          </div>
+          <div className="mt-10">
+            <CareerPartnersCard category="resume" />
           </div>
         </div>
       </div>

@@ -1,15 +1,27 @@
 import { NextResponse } from "next/server";
 import { createClient as createAuthClient } from "@/lib/supabase/server";
 import { createClient } from "@supabase/supabase-js";
+import { createHmac, timingSafeEqual } from "crypto";
+
+function verifyRazorpayHmac(payload: string, signature: string, secret: string): boolean {
+  const expectedSignature = createHmac("sha256", secret)
+    .update(payload)
+    .digest("hex");
+
+  const sigBuf = Buffer.from(signature, "utf8");
+  const expBuf = Buffer.from(expectedSignature, "utf8");
+  if (sigBuf.length !== expBuf.length) {
+    return false;
+  }
+  return timingSafeEqual(sigBuf, expBuf);
+}
 
 /**
  * POST /api/subscription/verify
  *
- * Called after a successful Razorpay payment to immediately mark the
- * user as a Pro subscriber. This acts as a fallback in case the
- * Razorpay webhook hasn't fired yet (or isn't configured).
- *
- * Expects JSON body: { subscriptionId: string }
+ * Strictly verifies Razorpay cryptographic signatures before activating Pro access:
+ * - Subscription checkout: HMAC-SHA256(`${paymentId}|${subscriptionId}`) -> 30 days
+ * - One-time Sprint Pass order: HMAC-SHA256(`${orderId}|${paymentId}`) -> 14 days
  */
 export async function POST(request: Request) {
   try {
@@ -25,56 +37,73 @@ export async function POST(request: Request) {
 
     let paymentId: string | undefined;
     let subscriptionId: string | undefined;
+    let orderId: string | undefined;
     let signature: string | undefined;
+    let planType: "monthly" | "sprint_pass" = "monthly";
 
     try {
       const body = await request.json();
       paymentId = body.paymentId;
       subscriptionId = body.subscriptionId;
+      orderId = body.orderId;
       signature = body.signature;
+      if (body.planType === "sprint_pass" || orderId) {
+        planType = "sprint_pass";
+      }
     } catch {
-      // Body may be empty
+      return NextResponse.json({ error: "Invalid JSON payload" }, { status: 400 });
     }
 
-    // Verify signature if credentials and signature are present
     const keySecret = process.env.RAZORPAY_KEY_SECRET;
-    if (keySecret && paymentId && subscriptionId && signature) {
-      try {
-        const { createHmac } = await import("crypto");
-        const payload = `${paymentId}|${subscriptionId}`;
-        const expectedSignature = createHmac("sha256", keySecret)
-          .update(payload)
-          .digest("hex");
+    if (!keySecret) {
+      return NextResponse.json(
+        {
+          error: "Razorpay Not Configured",
+          message: "RAZORPAY_KEY_SECRET is missing in the environment.",
+        },
+        { status: 503 }
+      );
+    }
 
-        if (signature !== expectedSignature) {
-          console.error("[Subscription Verify] Signature mismatch:", {
-            received: signature,
-            expected: expectedSignature,
-          });
-          return NextResponse.json(
-            { error: "Invalid payment signature" },
-            { status: 400 }
-          );
-        }
-      } catch (err) {
-        console.warn("[Subscription Verify] Signature check error:", err);
-      }
+    const targetEntityId = planType === "sprint_pass" ? orderId : subscriptionId;
+    if (!paymentId || !targetEntityId || !signature) {
+      return NextResponse.json(
+        { error: "Missing paymentId, subscriptionId/orderId, or signature" },
+        { status: 400 }
+      );
+    }
+
+    const payload =
+      planType === "sprint_pass"
+        ? `${orderId}|${paymentId}`
+        : `${paymentId}|${subscriptionId}`;
+
+    if (!verifyRazorpayHmac(payload, signature, keySecret)) {
+      console.error("[Subscription Verify] Signature mismatch for user:", user.id);
+      return NextResponse.json(
+        { error: "Invalid payment signature" },
+        { status: 400 }
+      );
     }
 
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
     if (!supabaseUrl || !serviceRoleKey) {
-      console.warn("[Subscription Verify] Supabase service role keys not configured.");
-      return NextResponse.json({ success: true, status: "simulated" });
+      return NextResponse.json(
+        { error: "Database service credentials missing" },
+        { status: 503 }
+      );
     }
 
-    // Use service role to bypass RLS
     const supabase = createClient(supabaseUrl, serviceRoleKey);
+    const durationDays = planType === "sprint_pass" ? 14 : 30;
 
     const updateData: Record<string, unknown> = {
       subscription_status: "active",
-      subscription_ends_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+      subscription_ends_at: new Date(
+        Date.now() + durationDays * 24 * 60 * 60 * 1000
+      ).toISOString(),
       updated_at: new Date().toISOString(),
     };
 
@@ -95,7 +124,12 @@ export async function POST(request: Request) {
       );
     }
 
-    return NextResponse.json({ success: true, status: "active" });
+    return NextResponse.json({
+      success: true,
+      status: "active",
+      planType,
+      durationDays,
+    });
   } catch (error: any) {
     console.error("[Subscription Verify] Unhandled error:", error);
     return NextResponse.json(

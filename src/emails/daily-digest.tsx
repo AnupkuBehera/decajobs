@@ -25,6 +25,9 @@ interface DailyDigestEmailProps {
   date?: string;
   unsubscribeUrl: string;
   preferencesUrl?: string;
+  isTrialExpired?: boolean;
+  lockedCount?: number;
+  upgradeUrl?: string;
 }
 
 export function DailyDigestEmail({
@@ -32,6 +35,9 @@ export function DailyDigestEmail({
   date,
   unsubscribeUrl,
   preferencesUrl,
+  isTrialExpired = false,
+  lockedCount = 7,
+  upgradeUrl = "https://decajob.com/subscribe",
 }: DailyDigestEmailProps) {
   const formattedDate =
     date ?? new Date().toLocaleDateString("en-US", {
@@ -77,6 +83,20 @@ export function DailyDigestEmail({
               {index < jobs.length - 1 && <Hr style={jobDivider} />}
             </Section>
           ))}
+
+          {isTrialExpired && (
+            <Section style={upgradeBanner}>
+              <Heading style={upgradeTitle}>
+                {`🔒 ${lockedCount} More Curated Jobs Ready for You Today`}
+              </Heading>
+              <Text style={upgradeText}>
+                {`Your free 14-day Daily 10 trial has ended, so today's email shows your top ${jobs.length} matches. Unlock all 10 daily direct career links plus AI Resume Matcher and Mock Interviews starting at ₹149 ($2.99) for a 14-Day Sprint Pass — no auto-renewal.`}
+              </Text>
+              <Button href={upgradeUrl} style={upgradeButton}>
+                Unlock All 10 Daily Jobs →
+              </Button>
+            </Section>
+          )}
 
           {/* Footer */}
           <Hr style={divider} />
@@ -215,4 +235,39 @@ const footerLink = {
   color: "#6b7280",
   fontSize: "12px",
   textDecoration: "underline",
+};
+
+const upgradeBanner = {
+  backgroundColor: "#eff6ff",
+  border: "1px solid #bfdbfe",
+  borderRadius: "8px",
+  margin: "8px 24px 24px",
+  padding: "20px",
+  textAlign: "center" as const,
+};
+
+const upgradeTitle = {
+  color: "#1e3a8a",
+  fontSize: "17px",
+  fontWeight: "700" as const,
+  margin: "0 0 8px",
+};
+
+const upgradeText = {
+  color: "#1e40af",
+  fontSize: "13px",
+  lineHeight: "20px",
+  margin: "0 0 16px",
+};
+
+const upgradeButton = {
+  backgroundColor: "#1d4ed8",
+  borderRadius: "6px",
+  color: "#ffffff",
+  fontSize: "14px",
+  fontWeight: "700" as const,
+  textDecoration: "none",
+  textAlign: "center" as const,
+  display: "inline-block" as const,
+  padding: "12px 24px",
 };

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { InterviewQuestionsClient } from "./interview-questions-client";
 import { AdSenseUnit } from "@/components/adsense-unit";
+import { CareerPartnersCard } from "@/components/monetization/CareerPartnersCard";
 
 export const metadata: Metadata = {
   title: "Free AI Interview Question & Answer Generator | DecaJobs",
@@ -109,6 +110,9 @@ export default function InterviewQuestionsPage() {
               <h4 className="font-semibold text-neutral-900">3. Practice mock interviews</h4>
               <p className="text-sm text-neutral-600 mt-1">Practice speaking your answers out loud. Recording yourself or practicing with a friend helps eliminate filler words.</p>
             </div>
+          </div>
+          <div className="mt-10">
+            <CareerPartnersCard category="interview" />
           </div>
         </div>
       </div>

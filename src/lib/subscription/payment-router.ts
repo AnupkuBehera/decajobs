@@ -98,6 +98,122 @@ export function getPaymentConfig(countryCode?: string): PaymentConfig {
   return PAYMENT_CONFIGS.in;
 }
 
+export interface OneTimePaymentConfig {
+  provider: "razorpay";
+  countryCode: string;
+  currency: string;
+  currencySymbol: string;
+  amountMinor: number;
+  displayPrice: string;
+  durationDays: number;
+}
+
+/**
+ * Low-friction 14-day one-time Sprint Pass (no auto-renewal) priced ~50% of Pro Monthly.
+ */
+export const SPRINT_PASS_CONFIGS: Record<string, OneTimePaymentConfig> = {
+  in: {
+    provider: "razorpay",
+    countryCode: "in",
+    currency: "INR",
+    currencySymbol: "₹",
+    amountMinor: 14900,
+    displayPrice: "₹149",
+    durationDays: 14,
+  },
+  ae: {
+    provider: "razorpay",
+    countryCode: "ae",
+    currency: "AED",
+    currencySymbol: "AED ",
+    amountMinor: 1100,
+    displayPrice: "11 AED",
+    durationDays: 14,
+  },
+  gb: {
+    provider: "razorpay",
+    countryCode: "gb",
+    currency: "GBP",
+    currencySymbol: "£",
+    amountMinor: 299,
+    displayPrice: "£2.99",
+    durationDays: 14,
+  },
+  global: {
+    provider: "razorpay",
+    countryCode: "global",
+    currency: "USD",
+    currencySymbol: "$",
+    amountMinor: 299,
+    displayPrice: "$2.99",
+    durationDays: 14,
+  },
+};
+
+/**
+ * B2B 30-day Featured Job Boost pricing (pinned on /jobs & featured in matching digests).
+ */
+export const FEATURED_JOB_CONFIGS: Record<string, OneTimePaymentConfig> = {
+  in: {
+    provider: "razorpay",
+    countryCode: "in",
+    currency: "INR",
+    currencySymbol: "₹",
+    amountMinor: 99900,
+    displayPrice: "₹999",
+    durationDays: 30,
+  },
+  ae: {
+    provider: "razorpay",
+    countryCode: "ae",
+    currency: "AED",
+    currencySymbol: "AED ",
+    amountMinor: 6900,
+    displayPrice: "69 AED",
+    durationDays: 30,
+  },
+  gb: {
+    provider: "razorpay",
+    countryCode: "gb",
+    currency: "GBP",
+    currencySymbol: "£",
+    amountMinor: 1500,
+    displayPrice: "£15",
+    durationDays: 30,
+  },
+  global: {
+    provider: "razorpay",
+    countryCode: "global",
+    currency: "USD",
+    currencySymbol: "$",
+    amountMinor: 1900,
+    displayPrice: "$19",
+    durationDays: 30,
+  },
+};
+
+function resolveOneTimeConfig(
+  table: Record<string, OneTimePaymentConfig>,
+  countryCode?: string
+): OneTimePaymentConfig {
+  const base = getPaymentConfig(countryCode);
+  return table[base.countryCode] ?? table["in"]!;
+}
+
+/**
+ * Returns one-time 14-day Sprint Pass pricing config for the candidate's market.
+ */
+export function getSprintPassConfig(countryCode?: string): OneTimePaymentConfig {
+  return resolveOneTimeConfig(SPRINT_PASS_CONFIGS, countryCode);
+}
+
+/**
+ * Returns 30-day B2B Featured Job Boost pricing config for an employer's market.
+ */
+export function getFeaturedJobConfig(countryCode?: string): OneTimePaymentConfig {
+  return resolveOneTimeConfig(FEATURED_JOB_CONFIGS, countryCode);
+}
+
 /**
  * Resolves the appropriate Razorpay Plan ID for a given currency.
  * Prioritizes currency-specific environment plan variables, falling back to RAZORPAY_PLAN_ID.

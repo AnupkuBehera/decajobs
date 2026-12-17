@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { UsSalaryClient } from "./us-client";
 import { AdSenseUnit } from "@/components/adsense-unit";
+import { CareerPartnersCard } from "@/components/monetization/CareerPartnersCard";
 import Link from "next/link";
 
 export const metadata: Metadata = {
@@ -163,6 +164,8 @@ export default function UsSalaryPage() {
             </Link>
           </div>
         </div>
+
+        <CareerPartnersCard category="salary" className="mt-8" />
       </div>
     </div>
   );

@@ -150,15 +150,26 @@ export async function sendDigestForCandidate(
     }
   }
 
-  // 10. Send email via Resend
-  const digestItems: JobDigestItem[] = orderedJobs.map((job) => ({
+  // 10. Gate full Daily 10 vs 3-job teaser for expired-trial candidates and send via Resend
+  const isTrialExpired = candidate.hasPremiumAccess === false;
+  const visibleJobs = isTrialExpired ? orderedJobs.slice(0, 3) : orderedJobs;
+  const lockedCount = isTrialExpired
+    ? Math.max(orderedJobs.length - visibleJobs.length, 7)
+    : 0;
+
+  const digestItems: JobDigestItem[] = visibleJobs.map((job) => ({
     title: job.title,
     description: job.description,
     location: job.location,
     applicationLink: job.application_link,
   }));
 
-  await sendDigestEmail(candidate.email, digestItems, candidate.id);
+  await sendDigestEmail(
+    candidate.email,
+    digestItems,
+    candidate.id,
+    isTrialExpired ? { isTrialExpired: true, lockedCount } : undefined
+  );
 
   return { success: true, jobsSent: digestItems.length };
 }

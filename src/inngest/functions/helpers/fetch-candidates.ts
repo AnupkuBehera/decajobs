@@ -8,11 +8,45 @@ export interface ActiveCandidateWithProfile {
   email: string;
   preferred_delivery_time: string;
   timeZone: string;
+  hasPremiumAccess?: boolean;
   profile: {
     target_titles: string[];
     skills: string[];
     location: string;
   };
+}
+
+interface CandidateSubscriptionFields {
+  subscription_status?: string | null;
+  trial_ends_at?: string | null;
+  subscription_ends_at?: string | null;
+  referral_bonus_days?: number | null;
+}
+
+/**
+ * Evaluates whether a candidate currently has full Daily 10 access
+ * (active subscription/pass or non-expired trial + referral bonus days)
+ * without making extra Supabase queries inside the cron loop.
+ */
+export function computeHasPremiumAccess(row: CandidateSubscriptionFields): boolean {
+  const now = new Date();
+
+  if (row.subscription_status === "active") {
+    if (!row.subscription_ends_at || new Date(row.subscription_ends_at) > now) {
+      return true;
+    }
+  }
+
+  if (row.trial_ends_at) {
+    const trialEnd = new Date(row.trial_ends_at);
+    const bonusDays = Number(row.referral_bonus_days) || 0;
+    trialEnd.setDate(trialEnd.getDate() + bonusDays);
+    if (trialEnd > now) {
+      return true;
+    }
+  }
+
+  return false;
 }
 
 /**
@@ -134,6 +168,10 @@ export async function fetchActiveCandidates(
       id,
       email,
       preferred_delivery_time,
+      subscription_status,
+      trial_ends_at,
+      subscription_ends_at,
+      referral_bonus_days,
       candidate_profiles!inner (
         target_titles,
         skills,
@@ -185,7 +223,7 @@ export async function fetchActiveCandidates(
       continue;
     }
 
-    candidates.push({
+    const candidateEntry: ActiveCandidateWithProfile = {
       id: row.id,
       email: row.email,
       preferred_delivery_time: row.preferred_delivery_time,
@@ -195,7 +233,17 @@ export async function fetchActiveCandidates(
         skills: effectiveSkills,
         location: profile.location,
       },
-    });
+    };
+
+    const subRow = row as CandidateSubscriptionFields;
+    if (
+      subRow.subscription_status !== undefined ||
+      subRow.trial_ends_at !== undefined
+    ) {
+      candidateEntry.hasPremiumAccess = computeHasPremiumAccess(subRow);
+    }
+
+    candidates.push(candidateEntry);
   }
 
   console.log(

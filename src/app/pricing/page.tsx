@@ -91,18 +91,18 @@ export default function PricingPage() {
         </div>
 
         {/* Pricing Cards */}
-        <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-3 mb-16">
+        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4 mb-16">
           {/* Free Trial */}
-          <div className="rounded-2xl border border-neutral-200 bg-white p-8 shadow-sm">
+          <div className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm flex flex-col">
             <h2 className="text-lg font-semibold text-neutral-900">
               Free Trial
             </h2>
             <p className="mt-1 text-sm text-neutral-500">
-              Full access for 7 days
+              Full access for 14 days
             </p>
             <p className="mt-6">
-              <span className="text-4xl font-bold text-neutral-900">₹0 / $0</span>
-              <span className="text-neutral-500 ml-1">/7 days</span>
+              <span className="text-3xl font-bold text-neutral-900">₹0 / $0</span>
+              <span className="text-neutral-500 ml-1 text-xs">/14 days</span>
             </p>
             <PricingCta
               plan="free_trial"
@@ -123,36 +123,77 @@ export default function PricingPage() {
             </ul>
           </div>
 
+          {/* 14-Day Sprint Pass (One-Time) */}
+          <div className="relative rounded-2xl border-2 border-emerald-600 bg-white p-6 shadow-lg flex flex-col">
+            <span className="absolute -top-3 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-emerald-600 px-3 py-0.5 text-xs font-semibold text-white">
+              Best for Active Search
+            </span>
+            <h2 className="text-lg font-semibold text-neutral-900">
+              14-Day Sprint Pass
+            </h2>
+            <p className="mt-1 text-sm text-neutral-500">
+              One-time pass · No auto-renewal
+            </p>
+            <div className="mt-6">
+              <div className="flex items-baseline gap-2">
+                <span className="text-3xl font-bold text-neutral-900">₹149</span>
+                <span className="text-neutral-400 text-sm">or</span>
+                <span className="text-3xl font-bold text-neutral-900">$2.99</span>
+                <span className="text-neutral-500 ml-1 text-xs">/14 days</span>
+              </div>
+              <p className="text-[11px] text-neutral-500 mt-1">
+                🇮🇳 ₹149 (UPI) &bull; 🌍 $2.99 / £2.99 (Cards, one-time)
+              </p>
+            </div>
+            <PricingCta
+              plan="sprint_pass"
+              href="/subscribe"
+              value={149}
+              currency="INR"
+              className="mt-6 block w-full rounded-lg bg-emerald-600 px-4 py-3 text-center text-sm font-semibold text-white hover:bg-emerald-700 transition-colors min-h-[48px] flex items-center justify-center"
+            >
+              Get 14-Day Pass →
+            </PricingCta>
+            <ul className="mt-8 space-y-3">
+              {proFeatures.map((feature, i) => (
+                <li key={i} className="flex items-start gap-2 text-sm text-neutral-700">
+                  <span className="text-green-500 mt-0.5 shrink-0">✓</span>
+                  {feature}
+                </li>
+              ))}
+            </ul>
+          </div>
+
           {/* Pro */}
-          <div className="relative rounded-2xl border-2 border-primary-600 bg-white p-8 shadow-lg">
-            <span className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-primary-600 px-3 py-0.5 text-xs font-semibold text-white">
+          <div className="relative rounded-2xl border-2 border-primary-600 bg-white p-6 shadow-lg flex flex-col">
+            <span className="absolute -top-3 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-primary-600 px-3 py-0.5 text-xs font-semibold text-white">
               Most Popular
             </span>
             <h2 className="text-lg font-semibold text-neutral-900">
-              Pro
+              Pro Monthly
             </h2>
             <p className="mt-1 text-sm text-neutral-500">
-              For serious job seekers worldwide
+              For continuous career growth
             </p>
             <div className="mt-6">
               <div className="flex items-baseline gap-2">
                 <span className="text-3xl font-bold text-neutral-900">₹299</span>
                 <span className="text-neutral-400 text-sm">or</span>
                 <span className="text-3xl font-bold text-neutral-900">$4.99</span>
-                <span className="text-neutral-500 ml-1 text-xs">/month</span>
+                <span className="text-neutral-500 ml-1 text-xs">/mo</span>
               </div>
               <p className="text-[11px] text-neutral-500 mt-1">
-                🇮🇳 ₹299 (UPI/RuPay) &bull; 🌍 $4.99 / £4.99 (International Cards via Razorpay)
+                🇮🇳 ₹299 (UPI/RuPay) &bull; 🌍 $4.99 / £4.99 (Razorpay)
               </p>
             </div>
             <PricingCta
               plan="pro_monthly"
-              href="/login"
+              href="/subscribe"
               value={299}
               currency="INR"
               className="mt-6 block w-full rounded-lg bg-primary-600 px-4 py-3 text-center text-sm font-semibold text-white hover:bg-primary-700 transition-colors min-h-[48px] flex items-center justify-center"
             >
-              Start Free Trial →
+              Start 7-Day Trial →
             </PricingCta>
             <ul className="mt-8 space-y-3">
               {proFeatures.map((feature, i) => (
@@ -165,25 +206,30 @@ export default function PricingPage() {
           </div>
 
           {/* Employers */}
-          <div className="rounded-2xl border border-neutral-200 bg-neutral-50 p-8 shadow-sm sm:col-span-2 lg:col-span-1">
+          <div className="rounded-2xl border border-neutral-200 bg-neutral-50 p-6 shadow-sm flex flex-col">
             <h2 className="text-lg font-semibold text-neutral-900">
               For Employers
             </h2>
             <p className="mt-1 text-sm text-neutral-500">
-              Post jobs and reach candidates
+              Free posting · Optional Featured Boost
             </p>
-            <p className="mt-6">
-              <span className="text-4xl font-bold text-neutral-900">Free</span>
-              <span className="text-neutral-500 ml-1">forever</span>
-            </p>
+            <div className="mt-6">
+              <p>
+                <span className="text-3xl font-bold text-neutral-900">Free</span>
+                <span className="text-neutral-500 ml-1 text-xs">standard</span>
+              </p>
+              <p className="text-[11px] text-primary-700 font-medium mt-1">
+                Optional 30-day Featured Boost: ₹999 / $19
+              </p>
+            </div>
             <PricingCta
               plan="employer"
-              href="/employer/register"
+              href="/employer/post"
               value={0}
               currency="INR"
               className="mt-6 block w-full rounded-lg border-2 border-neutral-300 px-4 py-3 text-center text-sm font-semibold text-neutral-700 hover:bg-white transition-colors min-h-[48px] flex items-center justify-center"
             >
-              Register as Employer
+              Post a Job Free
             </PricingCta>
             <ul className="mt-8 space-y-3">
               <li className="flex items-start gap-2 text-sm text-neutral-700">

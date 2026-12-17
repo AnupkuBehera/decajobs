@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { createJobPosting, type JobPostState } from "./actions";
+import { FeaturedJobBoostCard } from "@/components/monetization/FeaturedJobBoostCard";
 
 function CharacterCount({
   current,
@@ -39,12 +40,14 @@ export default function PostJobPage() {
   >(createJobPosting, null);
 
   const [titleLength, setTitleLength] = useState(0);
+  const [titleValue, setTitleValue] = useState("");
   const [descriptionLength, setDescriptionLength] = useState(0);
   const [applicationLink, setApplicationLink] = useState("");
 
   const handleTitleChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
       setTitleLength(e.target.value.length);
+      setTitleValue(e.target.value);
     },
     []
   );
@@ -102,9 +105,14 @@ export default function PostJobPage() {
             Your job listing is now active and will be included in candidate
             matching.
           </p>
+          <FeaturedJobBoostCard
+            jobTitle={titleValue}
+            applicationLink={applicationLink}
+          />
           <Button
             type="button"
-            className="mt-6 w-full"
+            variant="secondary"
+            className="mt-4 w-full"
             onClick={() => window.location.reload()}
           >
             Post Another Job

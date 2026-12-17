@@ -46,24 +46,14 @@ export default async function CandidateDashboardPage({
     user.email?.split("@")[0] ||
     "there";
 
-  // Fetch candidate record for matching status and referral code
+  // Fetch candidate record for matching status, referral code, and verified subscription status
   const { data: candidate } = await supabase
     .from("candidates")
     .select("is_active, referral_code, referral_bonus_days, subscription_status")
     .eq("id", user.id)
     .maybeSingle();
 
-  // If returning from Stripe Checkout, ensure status is active immediately
-  if (isSubscribedJustNow && candidate?.subscription_status !== "active") {
-    await supabase
-      .from("candidates")
-      .update({
-        subscription_status: "active",
-        subscription_ends_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", user.id);
-  }
+  const isProConfirmed = isSubscribedJustNow && candidate?.subscription_status === "active";
 
   // Fetch profile for completeness check
   const { data: profile } = await supabase
@@ -141,8 +131,8 @@ export default async function CandidateDashboardPage({
   return (
     <div className="py-6 sm:py-10">
       <div className="mx-auto max-w-6xl">
-        {/* Post-Checkout Success Banner */}
-        {isSubscribedJustNow && (
+        {/* Post-Checkout Success Banner (only when database confirms active Pro status) */}
+        {isProConfirmed && (
           <div className="mb-6 rounded-2xl border border-emerald-300 bg-gradient-to-r from-emerald-50 via-teal-50 to-white p-4 sm:p-5 text-emerald-900 shadow-sm flex items-start sm:items-center justify-between gap-3">
             <div className="flex items-start sm:items-center gap-3">
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white text-lg font-bold shadow-xs">

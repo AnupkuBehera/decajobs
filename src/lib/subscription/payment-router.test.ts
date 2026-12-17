@@ -3,6 +3,8 @@ import {
   getPaymentConfig,
   PAYMENT_CONFIGS,
   getRazorpayPlanId,
+  getSprintPassConfig,
+  getFeaturedJobConfig,
 } from "./payment-router";
 
 describe("Unified Payment Router - getPaymentConfig", () => {
@@ -90,5 +92,61 @@ describe("Unified Payment Router - getRazorpayPlanId", () => {
     delete process.env.RAZORPAY_PLAN_ID_USD;
     expect(getRazorpayPlanId("USD")).toBe("plan_default_inr_123");
     expect(getRazorpayPlanId("INR")).toBe("plan_default_inr_123");
+  });
+});
+
+describe("Sprint Pass and Featured Job Boost Configs", () => {
+  it("returns one-time 14-day Sprint Pass pricing across markets", () => {
+    expect(getSprintPassConfig("in")).toMatchObject({
+      currency: "INR",
+      amountMinor: 14900,
+      displayPrice: "₹149",
+      durationDays: 14,
+    });
+    expect(getSprintPassConfig("us")).toMatchObject({
+      currency: "USD",
+      amountMinor: 299,
+      displayPrice: "$2.99",
+      durationDays: 14,
+    });
+    expect(getSprintPassConfig("uk")).toMatchObject({
+      currency: "GBP",
+      amountMinor: 299,
+      displayPrice: "£2.99",
+      durationDays: 14,
+    });
+    expect(getSprintPassConfig("ae")).toMatchObject({
+      currency: "AED",
+      amountMinor: 1100,
+      displayPrice: "11 AED",
+      durationDays: 14,
+    });
+  });
+
+  it("returns 30-day B2B Featured Job Boost pricing across markets", () => {
+    expect(getFeaturedJobConfig("in")).toMatchObject({
+      currency: "INR",
+      amountMinor: 99900,
+      displayPrice: "₹999",
+      durationDays: 30,
+    });
+    expect(getFeaturedJobConfig("us")).toMatchObject({
+      currency: "USD",
+      amountMinor: 1900,
+      displayPrice: "$19",
+      durationDays: 30,
+    });
+    expect(getFeaturedJobConfig("gb")).toMatchObject({
+      currency: "GBP",
+      amountMinor: 1500,
+      displayPrice: "£15",
+      durationDays: 30,
+    });
+    expect(getFeaturedJobConfig("ae")).toMatchObject({
+      currency: "AED",
+      amountMinor: 6900,
+      displayPrice: "69 AED",
+      durationDays: 30,
+    });
   });
 });
